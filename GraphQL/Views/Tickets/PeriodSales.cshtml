@@ -1,0 +1,47 @@
+@model SalesPeriodReportDto?
+@{
+    ViewBag.Title = "Стоимость проданных билетов за период";
+    var fromVal = (DateTime)ViewBag.From;
+    var toVal = (DateTime)ViewBag.To;
+}
+<h2 class="fw-bold mb-3">5. Рассчитать стоимость всех проданных билетов за заданный период времени</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-4"><label class="form-label fw-semibold">С (дата и время, UTC)</label><input type="datetime-local" name="from" value="@fromVal.ToString("yyyy-MM-ddTHH:mm")" class="form-control" /></div>
+    <div class="col-md-4"><label class="form-label fw-semibold">По (дата и время, UTC)</label><input type="datetime-local" name="to" value="@toVal.ToString("yyyy-MM-ddTHH:mm")" class="form-control" /></div>
+    <div class="col-md-4"><button type="submit" class="btn btn-primary w-100">Рассчитать за период</button></div>
+</form>
+
+@if (Model != null)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4"><div class="metric-card">Продано билетов<div class="value">@Model.SoldTicketsCount</div></div></div>
+        <div class="col-md-4"><div class="metric-card">Общая стоимость проданных билетов<div class="value">@Model.TotalCost.ToString("N2") ₽</div></div></div>
+    </div>
+
+    <div class="panel">
+        <h5 class="fw-bold">Продажи по продавцам</h5>
+        <table class="table table-sm">
+            <thead><tr><th>Id</th><th>Продавец</th><th>Продано билетов</th><th>Сумма</th></tr></thead>
+            <tbody>
+            @foreach (var s in Model.BySellers)
+            {
+                <tr><td>@s.SellerId</td><td>@s.SellerFullName</td><td>@s.TicketsSold</td><td>@s.TotalCost.ToString("N2") ₽</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="panel table-responsive">
+        <h5 class="fw-bold">Проданные билеты</h5>
+        <table class="table table-striped small">
+            <thead><tr><th>Id</th><th>Поезд</th><th>Маршрут</th><th>Вагон/место</th><th>Цена</th><th>Продан (UTC)</th><th>Пассажир</th><th>Продавец</th></tr></thead>
+            <tbody>
+            @foreach (var t in Model.Tickets)
+            {
+                <tr><td>@t.TicketId</td><td>@t.TrainNumber</td><td>@t.RouteFrom → @t.RouteTo</td><td>@t.CarriageNumber / @t.SeatNumber</td><td>@t.Price.ToString("N2") ₽</td><td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm"))</td><td>@t.PassengerFullName</td><td>@t.SellerFullName</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

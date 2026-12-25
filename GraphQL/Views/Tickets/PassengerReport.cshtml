@@ -1,0 +1,51 @@
+@model MovementReportDto?
+@{
+    ViewBag.Title = "Справка о передвижениях пассажира";
+}
+<h2 class="fw-bold mb-3">4. Сформировать справку по пассажиру обо всех его передвижениях</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-8">
+        <label class="form-label fw-semibold">Пассажир</label>
+        <partial name="_PassengerSelect" />
+    </div>
+    <div class="col-md-4"><button type="submit" class="btn btn-primary w-100">Сформировать справку</button></div>
+</form>
+
+@if (Model != null)
+{
+    <div class="panel">
+        <h4 class="fw-bold mb-3">Персональные данные пассажира</h4>
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th></tr></thead>
+                <tbody><tr><partial name="_PassengerRow" model="Model.Passenger" /></tr></tbody>
+            </table>
+        </div>
+        <div class="row g-3 mt-1 mb-3">
+            <div class="col-md-4"><div class="metric-card">Всего передвижений<div class="value">@Model.TotalMovements</div></div></div>
+            <div class="col-md-4"><div class="metric-card">Общая сумма поездок<div class="value">@Model.TotalSpent.ToString("N2") ₽</div></div></div>
+        </div>
+        <h5 class="fw-bold">Передвижения</h5>
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead><tr><th>Поезд</th><th>Маршрут</th><th>Отправление</th><th>Прибытие</th><th>Вагон / место</th><th>Цена</th><th>Куплен (UTC)</th><th>Продавец</th></tr></thead>
+                <tbody>
+                @foreach (var m in Model.Movements)
+                {
+                    <tr>
+                        <td>@m.TrainNumber @m.TrainName</td>
+                        <td>@m.RouteFrom → @m.RouteTo</td>
+                        <td>@m.DepartureTime.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>@m.ArrivalTime.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>@m.CarriageNumber / @m.SeatNumber</td>
+                        <td>@m.Price.ToString("N2") ₽</td>
+                        <td>@(m.SoldAt?.ToString("dd.MM.yyyy HH:mm"))</td>
+                        <td>@m.SellerFullName</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

@@ -1,0 +1,106 @@
+@{
+    ViewBag.Title = "Информационная система «Продажа билетов»";
+    var trains = ViewBag.Trains as List<TrainListItemDto> ?? new List<TrainListItemDto>();
+    var sellers = ViewBag.Sellers as List<Seller> ?? new List<Seller>();
+}
+
+<div class="hero-card mb-4">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+            <span class="badge text-bg-danger mb-3">Курсовая / лабораторная работа · Backend</span>
+            <h1 class="fw-bold text-primary-emphasis">Информационная система «Продажа билетов»</h1>
+            <p class="lead text-secondary mb-3">
+                Реализованы все 10 сервисов на <strong>ASP.NET MVC</strong> (страницы Razor ниже), в виде
+                <strong>GraphQL</strong>-схемы и через REST API. Поддерживаются продажа и возврат билетов с учётом пассажиров и продавцов.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" href="/graphql">Открыть GraphQL IDE</a>
+                <a class="btn btn-outline-primary" href="/swagger">Открыть Swagger</a>
+                <a class="btn btn-danger" asp-controller="Tickets" asp-action="Trains">Перейти к сервисам MVC</a>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="bg-white rounded-4 p-3 border small">
+                <div class="fw-bold mb-2">Доступные адреса</div>
+                <div>MVC-интерфейс: <code>/</code> и <code>/Tickets/...</code></div>
+                <div>GraphQL: <code>/graphql</code> (также <code>/graphgl</code> как в примере)</div>
+                <div>REST API: <code>/api/tickets/...</code></div>
+                <div>БД по умолчанию: <code>InMemory</code> (запуск без PostgreSQL)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    @{
+        var cards = new (int n, string title, string desc, string action)[]
+        {
+            (1, "Список всех поездов", "Номера, маршруты, время отправления и прибытия, сводка мест.", "Trains"),
+            (2, "Пассажиры заданного поезда", "Все персональные данные пассажиров, купивших билеты на поезд.", "TrainPassengers"),
+            (3, "Свободные места на поезд", "Вагон, тип вагона, номер места, цена и Id свободного билета.", "FreeSeats"),
+            (4, "Справка о передвижениях пассажира", "Персональные данные, все поездки, маршруты, суммы и продавцы.", "PassengerReport"),
+            (5, "Стоимость проданных билетов за период", "Сумма и количество продаж за период с детализацией по продавцам.", "PeriodSales"),
+            (6, "Стоимость проданных билетов на поезд", "Итоговая сумма и перечень реализованных билетов конкретного поезда.", "TrainSoldSales"),
+            (7, "Стоимость непроданных билетов на поезд", "Сумма потенциальной выручки по свободным местам поезда.", "TrainUnsoldSales"),
+            (8, "Справка о пассажире по месту", "Поезд, номер вагона и места → пассажир, купивший этот билет.", "SeatPassenger"),
+            (9, "Пассажиры заданного вагона", "Полный перечень персональных данных пассажиров конкретного вагона.", "CarriagePassengers"),
+            (10, "Свободные места по интервалу цен", "Фильтр свободных мест поезда по минимальной и максимальной цене.", "PriceRangeSeats")
+        };
+        foreach (var card in cards)
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card">
+                    <div>
+                        <div class="service-number">@card.n</div>
+                        <h5 class="fw-bold">@card.title</h5>
+                        <p class="text-secondary small mb-3">@card.desc</p>
+                    </div>
+                    <a class="btn btn-outline-primary btn-sm w-100" asp-controller="Tickets" asp-action="@card.action">Выполнить сервис →</a>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="panel mb-0 h-100">
+            <h5 class="fw-bold mb-3">Поезда в демонстрационной базе</h5>
+            <div class="table-responsive">
+                <table class="table table-striped mb-0">
+                    <thead><tr><th>Id</th><th>№ поезда</th><th>Маршрут</th><th>Отправление</th><th>Свободно / всего</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in trains)
+                    {
+                        <tr>
+                            <td><strong>@t.Id</strong></td>
+                            <td>@t.Number</td>
+                            <td>@t.RouteFrom → @t.RouteTo</td>
+                            <td>@t.DepartureTime.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@t.FreeSeats / @t.TotalSeats</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="panel mb-0 h-100">
+            <h5 class="fw-bold mb-3">Полезные значения для примеров</h5>
+            <ul class="list-unstyled small mb-3">
+                <li><strong>Пассажир для проверки:</strong> Id = <code>1</code> (Иванов Алексей Сергеевич) и другие Id от 1 до 30</li>
+                <li><strong>Занятое место для сервиса 8:</strong> поезд Id = <code>1</code>, вагон <code>1</code>, место <code>1</code></li>
+                <li><strong>Свободное место для покупки:</strong> поезд Id = <code>1</code>, вагон <code>1</code>, место <code>2</code></li>
+                <li><strong>Продавцы:</strong> Id от <code>1</code> до <code>5</code></li>
+            </ul>
+            <h6 class="fw-bold">Продавцы</h6>
+            <ul class="small mb-0">
+                @foreach (var s in sellers)
+                {
+                    <li>Id=@s.Id — @s.FullName (@s.PersonnelNumber, @s.Position)</li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

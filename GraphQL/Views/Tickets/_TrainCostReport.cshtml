@@ -1,0 +1,25 @@
+@model TrainCostReportDto?
+@if (Model != null)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4"><div class="metric-card">Поезд<div class="value">@Model.TrainNumber</div></div></div>
+        <div class="col-md-4"><div class="metric-card">@Model.TicketStatus билетов<div class="value">@Model.TicketsCount</div></div></div>
+        <div class="col-md-4"><div class="metric-card">Общая стоимость<div class="value">@Model.TotalCost.ToString("N2") ₽</div></div></div>
+    </div>
+    <div class="panel table-responsive">
+        <p class="text-secondary mb-2">@Model.TrainName</p>
+        <table class="table table-striped">
+            <thead class="table-primary"><tr><th>Id билета</th><th>Вагон</th><th>Тип вагона</th><th>Место</th><th>Цена</th><th>Пассажир</th><th>Продавец</th><th>Продан (UTC)</th></tr></thead>
+            <tbody>
+            @foreach (var t in Model.Tickets)
+            {
+                <tr>
+                    <td>@t.TicketId</td><td>@t.CarriageNumber</td><td>@t.CarriageType</td><td>@t.SeatNumber</td>
+                    <td>@t.Price.ToString("N2") ₽</td><td>@(t.PassengerFullName ?? "—")</td>
+                    <td>@(t.SellerFullName ?? "—")</td><td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,0 +1,10 @@
+@model TrainCostReportDto?
+@{
+    ViewBag.Title = "Стоимость непроданных билетов на поезд";
+}
+<h2 class="fw-bold mb-3">7. Рассчитать стоимость всех непроданных билетов на заданный поезд</h2>
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-8"><label class="form-label fw-semibold">Поезд</label><partial name="_TrainSelect" /></div>
+    <div class="col-md-4"><button type="submit" class="btn btn-primary w-100">Рассчитать</button></div>
+</form>
+<partial name="_TrainCostReport" model="Model" />

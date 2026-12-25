@@ -1,0 +1,31 @@
+@model SeatPassengerReportDto?
+@{
+    ViewBag.Title = "Справка о пассажире по месту";
+    int carriageNumber = ViewBag.CarriageNumber;
+    int seatNumber = ViewBag.SeatNumber;
+}
+<h2 class="fw-bold mb-3">8. Выдать справку о пассажире, купившем билет на заданное место в поезде</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-5"><label class="form-label fw-semibold">Поезд</label><partial name="_TrainSelect" /></div>
+    <div class="col-md-2"><label class="form-label fw-semibold">Вагон</label><input type="number" min="1" name="carriageNumber" value="@carriageNumber" class="form-control" /></div>
+    <div class="col-md-2"><label class="form-label fw-semibold">Место</label><input type="number" min="1" name="seatNumber" value="@seatNumber" class="form-control" /></div>
+    <div class="col-md-3"><button type="submit" class="btn btn-primary w-100">Найти пассажира</button></div>
+</form>
+
+@if (Model != null)
+{
+    <div class="panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <h4 class="fw-bold mb-0">Поезд @Model.TrainNumber @Model.TrainName</h4>
+            <span class="badge text-bg-primary fs-6">Вагон №@Model.CarriageNumber · Место №@Model.SeatNumber</span>
+        </div>
+        <p class="text-secondary">Стоимость билета: <strong>@Model.Price.ToString("N2") ₽</strong> · Продан (UTC): <strong>@(Model.SoldAt?.ToString("dd.MM.yyyy HH:mm"))</strong> · Продавец: <strong>@Model.SellerFullName</strong></p>
+        <div class="table-responsive">
+            <table class="table table-bordered">
+                <thead class="table-light"><tr><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th></tr></thead>
+                <tbody><tr><partial name="_PassengerRow" model="Model.Passenger" /></tr></tbody>
+            </table>
+        </div>
+    </div>
+}

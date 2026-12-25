@@ -1,0 +1,17 @@
+@{
+    int selectedPassengerId = ViewBag.PassengerId ?? 1;
+    var passengers = ViewBag.Passengers as List<PassengerPersonalDataDto> ?? new List<PassengerPersonalDataDto>();
+}
+<select class="form-select" name="passengerId">
+    @foreach (var passenger in passengers)
+    {
+        if (passenger.Id == selectedPassengerId)
+        {
+            <option value="@passenger.Id" selected>@passenger.FullName (Id=@passenger.Id)</option>
+        }
+        else
+        {
+            <option value="@passenger.Id">@passenger.FullName (Id=@passenger.Id)</option>
+        }
+    }
+</select>

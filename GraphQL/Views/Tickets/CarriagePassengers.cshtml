@@ -1,0 +1,45 @@
+@model CarriagePassengersReportDto?
+@{
+    ViewBag.Title = "Пассажиры заданного вагона";
+    int carriageNumber = ViewBag.CarriageNumber;
+}
+<h2 class="fw-bold mb-3">9. Вывести список всех пассажиров заданного вагона поезда со всеми персональными данными</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-6"><label class="form-label fw-semibold">Поезд</label><partial name="_TrainSelect" /></div>
+    <div class="col-md-3"><label class="form-label fw-semibold">Номер вагона</label><input type="number" min="1" name="carriageNumber" value="@carriageNumber" class="form-control" /></div>
+    <div class="col-md-3"><button type="submit" class="btn btn-primary w-100">Показать пассажиров</button></div>
+</form>
+
+@if (Model != null)
+{
+    <p class="text-secondary">
+        Поезд <strong>@Model.TrainNumber</strong> · Вагон <strong>№@Model.CarriageNumber</strong> (@Model.CarriageType) ·
+        Пассажиров: <strong>@Model.Passengers.Count</strong> из @Model.TotalSeats мест
+    </p>
+    <div class="panel table-responsive">
+        <table class="table table-hover small">
+            <thead class="table-primary">
+                <tr><th>Место</th><th>Id</th><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th><th>Цена</th><th>Продавец</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var item in Model.Passengers)
+            {
+                <tr>
+                    <td class="fw-bold">@item.SeatNumber</td>
+                    <td>@item.Passenger.Id</td>
+                    <td class="fw-semibold">@item.Passenger.FullName</td>
+                    <td>@item.Passenger.DateOfBirth.ToString("dd.MM.yyyy")</td>
+                    <td>@item.Passenger.Passport</td>
+                    <td>@item.Passenger.Gender</td>
+                    <td>@item.Passenger.Phone</td>
+                    <td>@item.Passenger.Email</td>
+                    <td>@item.Passenger.Address</td>
+                    <td>@item.Price.ToString("N2") ₽</td>
+                    <td>@item.SellerFullName</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

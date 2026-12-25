@@ -1,0 +1,74 @@
+@model List<PassengerWithTicketsDto>
+@{
+    ViewBag.Title = "Пассажиры заданного поезда";
+    int trainId = ViewBag.TrainId;
+    var sellers = ViewBag.Sellers as List<Seller> ?? new List<Seller>();
+}
+<h2 class="fw-bold mb-3">2. Список всех пассажиров заданного поезда с персональными данными</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-8">
+        <label class="form-label fw-semibold">Поезд</label>
+        <partial name="_TrainSelect" />
+    </div>
+    <div class="col-md-4">
+        <button type="submit" class="btn btn-primary w-100">Показать пассажиров</button>
+    </div>
+</form>
+
+<div class="panel bg-light border-primary-subtle">
+    <h5 class="fw-bold mb-3">Продажа билета (MVC Mutation)</h5>
+    <form method="post" asp-action="SellTicket" class="row g-2 align-items-end">
+        <input type="hidden" name="trainId" value="@trainId" />
+        <div class="col-md-2"><label class="form-label small mb-1">Вагон</label><input type="number" min="1" name="carriageNumber" value="1" class="form-control" /></div>
+        <div class="col-md-2"><label class="form-label small mb-1">Место</label><input type="number" min="1" name="seatNumber" value="2" class="form-control" /></div>
+        <div class="col-md-3"><label class="form-label small mb-1">Пассажир</label><partial name="_PassengerSelect" /></div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">Продавец</label>
+            <select name="sellerId" class="form-select">
+                @foreach (var s in sellers) { <option value="@s.Id">@s.FullName</option> }
+            </select>
+        </div>
+        <div class="col-md-2"><button class="btn btn-success w-100" type="submit">Продать</button></div>
+    </form>
+</div>
+
+<p class="text-secondary">Найдено пассажиров: <strong>@Model.Count</strong></p>
+
+@foreach (var item in Model)
+{
+    <div class="panel">
+        <h5 class="fw-bold text-primary-emphasis mb-3">@item.PersonalData.FullName <span class="text-secondary small">(Id=@item.PersonalData.Id, билетов на поезд: @item.TicketsCount)</span></h5>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered small">
+                <thead class="table-light"><tr><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th></tr></thead>
+                <tbody><tr><partial name="_PassengerRow" model="item.PersonalData" /></tr></tbody>
+            </table>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>№ билета</th><th>Вагон</th><th>Место</th><th>Цена</th><th>Дата продажи (UTC)</th><th>Продавец</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in item.Tickets)
+                {
+                    <tr>
+                        <td>@t.TicketId</td>
+                        <td>@t.CarriageNumber</td>
+                        <td>@t.SeatNumber</td>
+                        <td>@t.Price.ToString("N2") ₽</td>
+                        <td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm"))</td>
+                        <td>@t.SellerFullName</td>
+                        <td>
+                            <form method="post" asp-action="RefundTicket" onsubmit="return confirm('Вернуть этот билет?')">
+                                <input type="hidden" name="ticketId" value="@t.TicketId" />
+                                <input type="hidden" name="trainId" value="@trainId" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Вернуть билет</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

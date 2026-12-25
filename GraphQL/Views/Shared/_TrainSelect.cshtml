@@ -1,0 +1,17 @@
+@{
+    int selectedTrainId = ViewBag.TrainId ?? 1;
+    var trains = ViewBag.Trains as List<TrainListItemDto> ?? new List<TrainListItemDto>();
+}
+<select class="form-select" name="trainId">
+    @foreach (var train in trains)
+    {
+        if (train.Id == selectedTrainId)
+        {
+            <option value="@train.Id" selected>@train.Number — @train.RouteFrom → @train.RouteTo (Id=@train.Id)</option>
+        }
+        else
+        {
+            <option value="@train.Id">@train.Number — @train.RouteFrom → @train.RouteTo (Id=@train.Id)</option>
+        }
+    }
+</select>

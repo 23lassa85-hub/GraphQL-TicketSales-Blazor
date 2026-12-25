@@ -1,0 +1,27 @@
+@model List<FreeSeatDto>
+@{
+    ViewBag.Title = "Свободные места в интервале цен";
+    decimal minPrice = ViewBag.MinPrice;
+    decimal maxPrice = ViewBag.MaxPrice;
+}
+<h2 class="fw-bold mb-3">10. Выдать все свободные места в поезде, стоимость которых принадлежит заданному интервалу цен</h2>
+
+<form method="get" class="filter-panel row g-3 align-items-end">
+    <div class="col-md-6"><label class="form-label fw-semibold">Поезд</label><partial name="_TrainSelect" /></div>
+    <div class="col-md-2"><label class="form-label fw-semibold">Цена от, ₽</label><input type="number" step="0.01" min="0" name="minPrice" value="@minPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" /></div>
+    <div class="col-md-2"><label class="form-label fw-semibold">Цена до, ₽</label><input type="number" step="0.01" min="0" name="maxPrice" value="@maxPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" /></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">Найти места</button></div>
+</form>
+
+<p class="text-secondary">Найдено свободных мест: <strong>@Model.Count</strong></p>
+<div class="panel table-responsive">
+    <table class="table table-striped table-hover">
+        <thead class="table-primary"><tr><th>Id билета</th><th>№ поезда</th><th>Вагон</th><th>Тип вагона</th><th>Место</th><th>Стоимость</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model)
+        {
+            <tr><td>@s.TicketId</td><td>@s.TrainNumber</td><td>@s.CarriageNumber</td><td>@s.CarriageType</td><td class="fw-bold">@s.SeatNumber</td><td>@s.Price.ToString("N2") ₽</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
