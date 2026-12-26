@@ -1,0 +1,119 @@
+@page "/carriage-passengers"
+@inject TicketSalesService Sales
+
+<PageTitle>9. Все пассажиры заданного вагона</PageTitle>
+
+<ServiceHeader Number="9" Title="Все пассажиры заданного вагона с персональными данными"
+               Description="Выберите поезд и номер вагона. Отобразится загрузка вагона и полные сведения о каждом пассажире." GraphQlField="carriagePassengers(trainId, carriageNumber)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-7">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">Вагон №</label>
+            <input type="number" class="form-control" @bind="carriageNumber" min="1" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Показать пассажиров</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger">@error</div> }
+@if (!string.IsNullOrEmpty(success)) { <div class="alert alert-success">@success</div> }
+
+@if (report is not null && !loading)
+{
+    <div class="panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-2">
+            <div>
+                <h5 class="mb-0 text-primary">Поезд № @report.TrainNumber · Вагон № @report.CarriageNumber</h5>
+                <small class="text-muted">Тип вагона: <strong>@report.CarriageType</strong></small>
+            </div>
+            <div class="text-end">
+                <span class="badge bg-primary fs-6">Занято мест: @report.SoldSeats из @report.TotalSeats</span>
+            </div>
+        </div>
+        <div class="progress" style="height:10px">
+            <div class="progress-bar bg-success" style="width:@(report.TotalSeats > 0 ? (report.SoldSeats * 100 / report.TotalSeats) : 0)%"></div>
+        </div>
+    </div>
+
+    <div class="panel">
+        @if (report.Passengers.Count == 0)
+        {
+            <p class="text-muted mb-0">В этом вагоне пока нет проданных билетов.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr><th>Место</th><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in report.Passengers.OrderBy(x => x.SeatNumber))
+                        {
+                            <tr>
+                                <td><strong>@p.SeatNumber</strong><br /><small class="text-muted">билет №@p.TicketId</small></td>
+                                <td>
+                                    <a href="/passenger-report?passengerId=@p.Passenger.Id" class="fw-semibold text-decoration-none">@p.Passenger.FullName</a>
+                                    <br /><small class="text-muted">ID @p.Passenger.Id</small>
+                                </td>
+                                <td>@p.Passenger.DateOfBirth.ToString("dd.MM.yyyy")</td>
+                                <td>@p.Passenger.Passport</td>
+                                <td>@p.Passenger.Gender</td>
+                                <td style="white-space:nowrap">@p.Passenger.Phone</td>
+                                <td>@p.Passenger.Email</td>
+                                <td><small>@p.Passenger.Address</small></td>
+                                <td><RefundButton TicketId="p.TicketId" OnRefunded="OnRefunded" OnError="OnRefundError" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Загрузка вагона…</div>
+}
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "carriageNumber")] public int? QueryCarriageNumber { get; set; }
+
+    private int trainId = 1;
+    private int carriageNumber = 1;
+    private CarriagePassengersReport? report;
+    private bool loading;
+    private string? error;
+    private string? success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        if (QueryCarriageNumber.HasValue) carriageNumber = QueryCarriageNumber.Value;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id) { trainId = id; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { report = (await Sales.GetCarriagePassengersAsync(trainId, carriageNumber)).CarriagePassengers; }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+
+    private async Task OnRefunded(TicketOperationResult result) { success = result.Message; await LoadAsync(); }
+    private void OnRefundError(string msg) => error = msg;
+}

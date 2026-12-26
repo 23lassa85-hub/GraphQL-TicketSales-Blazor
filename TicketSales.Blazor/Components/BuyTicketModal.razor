@@ -1,0 +1,204 @@
+@inject TicketSalesService Sales
+
+@if (Visible)
+{
+    <div class="modal-backdrop-custom" @onclick="CloseAsync">
+        <div class="modal-card-custom" @onclick:stopPropagation="true">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0 text-primary fw-bold">Покупка билета</h5>
+                <button type="button" class="btn-close" aria-label="Закрыть" @onclick="CloseAsync"></button>
+            </div>
+
+            <div class="alert alert-primary py-2 small">
+                Место: <strong>поезд ID @TrainId</strong>, вагон <strong>№ @CarriageNumber</strong>, место <strong>№ @SeatNumber</strong>
+            </div>
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert alert-danger py-2 small">@error</div>
+            }
+
+            @if (passengers is null || sellers is null)
+            {
+                <div class="text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>Загрузка пассажиров и продавцов…</div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-semibold mb-0">Пассажир</label>
+                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => showNewPassenger = !showNewPassenger">
+                            @(showNewPassenger ? "Скрыть форму" : "+ Новый пассажир")
+                        </button>
+                    </div>
+                    <select class="form-select" value="@passengerId" @onchange="e => passengerId = int.Parse(e.Value!.ToString()!)">
+                        @foreach (var p in passengers)
+                        {
+                            <option value="@p.Id">@p.FullName (ID @p.Id, паспорт @p.Passport)</option>
+                        }
+                    </select>
+                </div>
+
+                @if (showNewPassenger)
+                {
+                    <div class="border rounded-3 p-3 mb-3 bg-light">
+                        <div class="fw-semibold small mb-2">Быстрое создание пассажира</div>
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <input class="form-control form-control-sm" placeholder="ФИО" @bind="newFullName" />
+                            </div>
+                            <div class="col-6">
+                                <input type="date" class="form-control form-control-sm" @bind="newDob" />
+                            </div>
+                            <div class="col-6">
+                                <input class="form-control form-control-sm" placeholder="Паспорт (серия и номер)" @bind="newPassport" />
+                            </div>
+                            <div class="col-6">
+                                <select class="form-select form-select-sm" @bind="newGender">
+                                    <option value="Мужской">Мужской</option>
+                                    <option value="Женский">Женский</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <input class="form-control form-control-sm" placeholder="Телефон" @bind="newPhone" />
+                            </div>
+                            <div class="col-12">
+                                <input class="form-control form-control-sm" placeholder="Email" @bind="newEmail" />
+                            </div>
+                            <div class="col-12">
+                                <input class="form-control form-control-sm" placeholder="Адрес" @bind="newAddress" />
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-brand mt-2" disabled="@creatingPassenger" @onclick="CreatePassengerAsync">
+                            @(creatingPassenger ? "Создание…" : "Создать и выбрать")
+                        </button>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Продавец билетов</label>
+                    <select class="form-select" value="@sellerId" @onchange="e => sellerId = int.Parse(e.Value!.ToString()!)">
+                        @foreach (var s in sellers)
+                        {
+                            <option value="@s.Id">@s.FullName — @s.Position (@s.PersonnelNumber)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">Отмена</button>
+                    <button type="button" class="btn btn-accent" disabled="@(busy || passengerId == 0 || sellerId == 0)" @onclick="BuyAsync">
+                        @if (busy)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        Купить билет
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public int TrainId { get; set; }
+    [Parameter] public int CarriageNumber { get; set; }
+    [Parameter] public int SeatNumber { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<TicketOperationResult> OnSold { get; set; }
+
+    private bool wasVisible;
+    private List<PassengerData>? passengers;
+    private List<SellerInfo>? sellers;
+    private int passengerId;
+    private int sellerId = 1;
+    private bool busy;
+    private string? error;
+
+    private bool showNewPassenger;
+    private bool creatingPassenger;
+    private string newFullName = string.Empty;
+    private DateTime newDob = new(1995, 5, 20);
+    private string newPassport = string.Empty;
+    private string newGender = "Мужской";
+    private string newPhone = "+7 999 123-45-67";
+    private string newEmail = "new.passenger@example.com";
+    private string newAddress = "г. Калининград";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Visible && !wasVisible)
+        {
+            error = null;
+            passengers = null;
+            sellers = null;
+            showNewPassenger = false;
+        }
+        wasVisible = Visible;
+
+        if (Visible && (passengers is null || sellers is null))
+        {
+            try
+            {
+                passengers = await Sales.GetAllPassengersAsync(true);
+                sellers = await Sales.GetAllSellersAsync(true);
+                if (passengers.Count > 0 && passengers.All(p => p.Id != passengerId))
+                    passengerId = passengers[0].Id;
+                if (sellers.Count > 0 && sellers.All(s => s.Id != sellerId))
+                    sellerId = sellers[0].Id;
+            }
+            catch (GraphQlException ex)
+            {
+                error = ex.Message;
+            }
+        }
+    }
+
+    private async Task CreatePassengerAsync()
+    {
+        creatingPassenger = true;
+        error = null;
+        try
+        {
+            var created = await Sales.CreatePassengerAsync(newFullName, newDob, newPassport, newGender, newPhone, newEmail, newAddress);
+            passengers = await Sales.GetAllPassengersAsync(true);
+            passengerId = created.Id;
+            showNewPassenger = false;
+            newFullName = string.Empty;
+            newPassport = string.Empty;
+        }
+        catch (GraphQlException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            creatingPassenger = false;
+        }
+    }
+
+    private async Task BuyAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sales.SellTicketAsync(TrainId, CarriageNumber, SeatNumber, passengerId, sellerId);
+            await OnSold.InvokeAsync(result);
+        }
+        catch (GraphQlException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!busy) await OnClose.InvokeAsync();
+    }
+}

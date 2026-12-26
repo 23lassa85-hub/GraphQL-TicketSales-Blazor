@@ -1,0 +1,136 @@
+@page "/live"
+@implements IDisposable
+@inject TicketSubscriptionService Subscriptions
+@inject TicketSalesService Sales
+
+<PageTitle>Живые события — GraphQL Subscriptions</PageTitle>
+
+<ServiceHeader Title="Живые события (GraphQL Subscriptions over WebSocket)"
+               Description="Подписки onTicketSold и onTicketRefunded по протоколу graphql-transport-ws. События приходят мгновенно при любых продажах — отсюда, из другой вкладки Blazor, из MVC или из GraphQL IDE."
+               GraphQlField="subscription { onTicketSold { … } } / onTicketRefunded">
+    <Actions>
+        <button class="btn btn-outline-primary btn-sm" @onclick="Reconnect">Переподключить</button>
+        <button class="btn btn-outline-secondary btn-sm ms-1" @onclick="Subscriptions.ClearEvents">Очистить ленту</button>
+    </Actions>
+</ServiceHeader>
+
+<div class="panel @(Subscriptions.IsConnected ? "border-success" : "")">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <span class="status-dot @(Subscriptions.IsConnected ? "online" : "")"></span>
+            <strong>@(Subscriptions.IsConnected ? "Подключено" : "Нет подключения")</strong>
+            <div class="small text-muted">@Subscriptions.StatusText</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-accent btn-sm" disabled="@busy" @onclick="DemoSellAsync">🎫 Продать тестовый билет</button>
+            <button class="btn btn-outline-danger btn-sm" disabled="@(busy || lastSoldTicketId is null)" @onclick="DemoRefundAsync">
+                ↩️ Вернуть последний купленный (№ @lastSoldTicketId)
+            </button>
+        </div>
+    </div>
+    @if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger py-2 mt-3 mb-0 small">@error</div> }
+</div>
+
+<div class="panel">
+    <div class="panel-title">Лента событий (получено: @Subscriptions.Events.Count)</div>
+    @if (Subscriptions.Events.Count == 0)
+    {
+        <div class="text-center text-muted py-4">
+            <div class="fs-1 mb-2">⚡</div>
+            <p class="mb-1">Ожидание событий…</p>
+            <p class="small mb-0">Нажмите «Продать тестовый билет» выше или совершите покупку в любой другой странице/интерфейсе.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr><th>Время</th><th>Событие</th><th>Билет</th><th>Поезд</th><th>Место</th><th>Цена</th><th>Пассажир</th><th>Продавец</th><th>Сообщение</th><th>JSON</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Subscriptions.Events)
+                    {
+                        <tr>
+                            <td style="white-space:nowrap">@e.ReceivedAt.ToString("HH:mm:ss")</td>
+                            <td><span class="badge @(e.IsSale ? "bg-success" : "bg-warning text-dark")">@e.KindLabel</span></td>
+                            <td>#@e.Data.TicketId</td>
+                            <td>№ @e.Data.TrainNumber</td>
+                            <td>ваг. @e.Data.CarriageNumber, м. @e.Data.SeatNumber</td>
+                            <td>@e.Data.Price.ToString("N0") ₽</td>
+                            <td>@(e.Data.PassengerFullName ?? "—")</td>
+                            <td>@(e.Data.SellerFullName ?? "—")</td>
+                            <td><small>@e.Data.Message</small></td>
+                            <td>
+                                <details>
+                                    <summary class="small text-primary" style="cursor:pointer">raw</summary>
+                                    <pre class="inspector-pre mt-1" style="max-width:420px">@e.RawJson</pre>
+                                </details>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private bool busy;
+    private string? error;
+    private int? lastSoldTicketId;
+
+    protected override void OnInitialized()
+    {
+        Subscriptions.EnsureStarted();
+        Subscriptions.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Reconnect()
+    {
+        Subscriptions.RequestReconnect();
+    }
+
+    private async Task DemoSellAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var free = await Sales.GetFreeSeatsAsync(1);
+            var seat = free.FirstOrDefault(s => s.CarriageNumber == 1) ?? free.FirstOrDefault();
+            if (seat is null)
+            {
+                error = "На поезде 1 не осталось свободных мест — верните любой билет.";
+                return;
+            }
+            var passengers = await Sales.GetAllPassengersAsync();
+            var sellers = await Sales.GetAllSellersAsync();
+            var passenger = passengers.FirstOrDefault(p => p.Id == 2) ?? passengers.First();
+            var seller = sellers.FirstOrDefault(s => s.Id == 1) ?? sellers.First();
+
+            var result = await Sales.SellTicketAsync(1, seat.CarriageNumber, seat.SeatNumber, passenger.Id, seller.Id);
+            lastSoldTicketId = result.TicketId;
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task DemoRefundAsync()
+    {
+        if (lastSoldTicketId is null) return;
+        busy = true;
+        error = null;
+        try
+        {
+            await Sales.RefundTicketAsync(lastSoldTicketId.Value);
+            lastSoldTicketId = null;
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    public void Dispose() => Subscriptions.Changed -= OnChanged;
+}

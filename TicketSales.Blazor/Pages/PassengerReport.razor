@@ -1,0 +1,142 @@
+@page "/passenger-report"
+@inject TicketSalesService Sales
+
+<PageTitle>4. Справка о передвижениях пассажира</PageTitle>
+
+<ServiceHeader Number="4" Title="Справка по пассажиру обо всех его передвижениях"
+               Description="Выберите пассажира из справочника или укажите его ID — отобразятся персональные данные, все поездки и общая сумма затрат." GraphQlField="passengerMovementReport(passengerId)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-7">
+            <label class="form-label fw-semibold">Пассажир из справочника</label>
+            @if (allPassengers is not null)
+            {
+                <select class="form-select" value="@passengerId" @onchange="OnPassengerSelect">
+                    @foreach (var p in allPassengers)
+                    {
+                        <option value="@p.Id">ID @p.Id — @p.FullName (@p.Passport)</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <input type="number" class="form-control" @bind="passengerId" />
+            }
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">Или ID</label>
+            <input type="number" class="form-control" @bind="passengerId" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Построить справку</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (report is not null && !loading)
+{
+    <PassengerInfoCard Passenger="report.Passenger" />
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="metric-card">
+                <div class="metric-label">Всего поездок (куплено билетов)</div>
+                <div class="metric-value">@report.TotalMovements</div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="metric-card accent">
+                <div class="metric-label">Общая стоимость билетов</div>
+                <div class="metric-value">@report.TotalSpent.ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">Передвижения пассажира</div>
+        @if (report.Movements.Count == 0)
+        {
+            <p class="text-muted mb-0">У пассажира пока нет купленных билетов.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Билет</th><th>Поезд</th><th>Маршрут</th><th>Отправление</th><th>Прибытие</th>
+                            <th>Вагон / место</th><th>Цена</th><th>Дата покупки (UTC)</th><th>Продавец</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in report.Movements)
+                        {
+                            <tr>
+                                <td>№ @m.TicketId</td>
+                                <td><strong>№ @m.TrainNumber</strong><br /><small class="text-muted">@m.TrainName</small></td>
+                                <td>@m.RouteFrom → @m.RouteTo</td>
+                                <td>@m.DepartureTime.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>@m.ArrivalTime.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>ваг. @m.CarriageNumber, место @m.SeatNumber</td>
+                                <td>@GraphQlClient.FormatPrice(m.Price)</td>
+                                <td>@(m.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                                <td>@(m.SellerFullName ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Формирование справки…</div>
+}
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "passengerId")] public int? QueryPassengerId { get; set; }
+
+    private int passengerId = 1;
+    private List<PassengerData>? allPassengers;
+    private MovementReport? report;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryPassengerId.HasValue) passengerId = QueryPassengerId.Value;
+        try { allPassengers = await Sales.GetAllPassengersAsync(); } catch { /* покажем основную ошибку */ }
+        await LoadAsync();
+    }
+
+    private async Task OnPassengerSelect(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+        {
+            passengerId = id;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var res = await Sales.GetPassengerMovementReportAsync(passengerId);
+            report = res.PassengerMovementReport;
+        }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+}

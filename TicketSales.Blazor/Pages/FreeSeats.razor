@@ -1,0 +1,162 @@
+@page "/free-seats"
+@inject TicketSalesService Sales
+
+<PageTitle>3. Свободные места поезда</PageTitle>
+
+<ServiceHeader Number="3" Title="Список свободных мест для заданного поезда"
+               Description="Все непроданные места с типом вагона и ценой. Любое место можно сразу купить через модальную форму." GraphQlField="freeSeats(trainId)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Тип вагона</label>
+            <select class="form-select" @bind="carriageTypeFilter">
+                <option value="">Все типы</option>
+                @foreach (var ct in CarriageTypes)
+                {
+                    <option value="@ct">@ct</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Обновить места</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success d-flex justify-content-between align-items-center">
+        <span>@success</span>
+        <button type="button" class="btn-close" @onclick="() => success = null"></button>
+    </div>
+}
+
+@if (seats is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="metric-card green">
+                <div class="metric-label">Свободно мест</div>
+                <div class="metric-value">@FilteredSeats.Count из @seats.Count</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Диапазон цен свободных</div>
+                <div class="metric-value" style="font-size:1.15rem">
+                    @(seats.Count > 0 ? $"{seats.Min(s => s.Price):N0} – {seats.Max(s => s.Price):N0} ₽" : "—")
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card accent">
+                <div class="metric-label">Сумма выбранных свободных мест</div>
+                <div class="metric-value">@FilteredSeats.Sum(s => s.Price).ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead><tr><th>ID билета</th><th>Вагон</th><th>Тип вагона</th><th>Место</th><th>Цена</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in FilteredSeats.Take(500))
+                    {
+                        <tr>
+                            <td>@s.TicketId</td>
+                            <td>№ @s.CarriageNumber</td>
+                            <td><span class="badge bg-secondary-subtle text-dark">@s.CarriageType</span></td>
+                            <td><strong>@s.SeatNumber</strong></td>
+                            <td>@GraphQlClient.FormatPrice(s.Price)</td>
+                            <td class="text-end"><button class="btn btn-sm btn-accent" @onclick="() => OpenBuy(s)">Купить</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (FilteredSeats.Count > 500)
+        {
+            <div class="small text-muted mt-2">Показаны первые 500 из @FilteredSeats.Count мест. Уточните тип вагона.</div>
+        }
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Загрузка свободных мест…</div>
+}
+
+<BuyTicketModal Visible="buyModalVisible"
+                TrainId="trainId"
+                CarriageNumber="selectedCarriage"
+                SeatNumber="selectedSeat"
+                OnClose="() => buyModalVisible = false"
+                OnSold="OnTicketSold" />
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+
+    private int trainId = 1;
+    private List<FreeSeat>? seats;
+    private bool loading;
+    private string? error;
+    private string? success;
+    private string carriageTypeFilter = string.Empty;
+
+    private bool buyModalVisible;
+    private int selectedCarriage;
+    private int selectedSeat;
+
+    private List<string> CarriageTypes => (seats ?? new()).Select(s => s.CarriageType).Distinct().OrderBy(x => x).ToList();
+
+    private List<FreeSeat> FilteredSeats => (seats ?? new())
+        .Where(s => string.IsNullOrEmpty(carriageTypeFilter) || s.CarriageType == carriageTypeFilter)
+        .OrderBy(s => s.CarriageNumber).ThenBy(s => s.SeatNumber).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id)
+    {
+        trainId = id;
+        carriageTypeFilter = string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { seats = await Sales.GetFreeSeatsAsync(trainId); }
+        catch (GraphQlException ex) { error = ex.Message; seats = null; }
+        finally { loading = false; }
+    }
+
+    private void OpenBuy(FreeSeat seat)
+    {
+        selectedCarriage = seat.CarriageNumber;
+        selectedSeat = seat.SeatNumber;
+        buyModalVisible = true;
+    }
+
+    private async Task OnTicketSold(TicketOperationResult result)
+    {
+        buyModalVisible = false;
+        success = $"{result.Message} (билет № {result.TicketId}, место {result.SeatNumber}, вагон {result.CarriageNumber})";
+        await LoadAsync();
+    }
+}

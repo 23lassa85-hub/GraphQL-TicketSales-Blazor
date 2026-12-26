@@ -1,0 +1,165 @@
+@page "/period-sales"
+@inject TicketSalesService Sales
+
+<PageTitle>5. Стоимость проданных билетов за период</PageTitle>
+
+<ServiceHeader Number="5" Title="Стоимость всех проданных билетов за период времени"
+               Description="Укажите начало и конец периода. Границы включаются в расчёт. Дополнительно выводится выручка по каждому продавцу." GraphQlField="soldTicketsCostByPeriod(from, to)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">С (локальное время)</label>
+            <input type="datetime-local" class="form-control" @bind="fromDate" @bind:format="yyyy-MM-ddTHH:mm" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">По (локальное время)</label>
+            <input type="datetime-local" class="form-control" @bind="toDate" @bind:format="yyyy-MM-ddTHH:mm" />
+        </div>
+        <div class="col-md-4">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Рассчитать выручку</button>
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(7)">Последние 7 дней</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(30)">Последние 30 дней</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="SetAllTime">Все продажи (2020–2030)</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success">@success</div>
+}
+
+@if (report is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Продано билетов за период</div>
+                <div class="metric-value">@report.SoldTicketsCount</div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="metric-card accent">
+                <div class="metric-label">Общая стоимость проданных билетов</div>
+                <div class="metric-value">@report.TotalCost.ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">Выручка по продавцам</div>
+        @if (report.BySellers.Count == 0)
+        {
+            <p class="text-muted small mb-0">В выбранном периоде продаж не зафиксировано.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table mb-0">
+                    <thead><tr><th>Продавец</th><th class="text-end">Продано билетов</th><th class="text-end">Выручка</th><th style="width:35%">Доля</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in report.BySellers.OrderByDescending(x => x.TotalCost))
+                        {
+                            var pct = report.TotalCost > 0 ? (double)(s.TotalCost / report.TotalCost * 100m) : 0;
+                            <tr>
+                                <td>@s.SellerFullName <small class="text-muted">(ID @s.SellerId)</small></td>
+                                <td class="text-end">@s.TicketsSold</td>
+                                <td class="text-end fw-semibold">@s.TotalCost.ToString("N0") ₽</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:8px">
+                                            <div class="progress-bar bg-primary" style="width:@(pct.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                                        </div>
+                                        <small class="text-muted">@pct.ToString("F0")%</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">Проданные билеты за период</div>
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr><th>Билет</th><th>Поезд</th><th>Место</th><th>Пассажир</th><th>Продавец</th><th>Дата продажи (UTC)</th><th>Цена</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in report.Tickets.OrderByDescending(x => x.SoldAt))
+                    {
+                        <tr>
+                            <td>@t.TicketId</td>
+                            <td>№ @t.TrainNumber</td>
+                            <td>ваг. @t.CarriageNumber, место @t.SeatNumber</td>
+                            <td>@t.PassengerFullName</td>
+                            <td>@t.SellerFullName</td>
+                            <td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                            <td class="fw-semibold">@GraphQlClient.FormatPrice(t.Price)</td>
+                            <td><RefundButton TicketId="t.TicketId" OnRefunded="OnRefunded" OnError="OnRefundError" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Расчёт продаж…</div>
+}
+
+<QueryInspector />
+
+@code {
+    private DateTime fromDate = DateTime.Now.AddDays(-30).Date;
+    private DateTime toDate = DateTime.Now;
+    private SalesPeriodReport? report;
+    private bool loading;
+    private string? error;
+    private string? success;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task SetRange(int days)
+    {
+        toDate = DateTime.Now;
+        fromDate = DateTime.Now.AddDays(-days);
+        await LoadAsync();
+    }
+
+    private async Task SetAllTime()
+    {
+        fromDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Local);
+        toDate = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Local);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { report = (await Sales.GetSoldTicketsCostByPeriodAsync(fromDate, toDate)).SoldTicketsCostByPeriod; }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+
+    private async Task OnRefunded(TicketOperationResult result)
+    {
+        success = result.Message;
+        error = null;
+        await LoadAsync();
+    }
+
+    private void OnRefundError(string msg) => error = msg;
+}

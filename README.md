@@ -1,6 +1,8 @@
 # Информационная система «Продажа билетов»
 
-Backend-информационная система для продажи железнодорожных билетов на **ASP.NET MVC (.NET 10)** и **GraphQL (HotChocolate 15)** с использованием **Entity Framework Core**.
+Информационная система для продажи железнодорожных билетов на **ASP.NET MVC (.NET 10)**, **GraphQL (HotChocolate 15)** и клиент **Blazor WebAssembly** (`TicketSales.Blazor`) с использованием **Entity Framework Core**.
+
+Помимо MVC-интерфейса есть изолированный клиент на **Blazor WebAssembly**, который общается с сервером исключительно через GraphQL (HTTP-запросы, мутации и WebSocket-подписки).
 
 Учёт данных:
 - **Поезда** — номер, название, маршрут (откуда/куда), время отправления и прибытия;
@@ -39,6 +41,42 @@ dotnet run --project GraphQL/GraphQL.csproj --urls http://localhost:5070
 - **GraphQL IDE (интерактивная консоль)**: http://localhost:5070/graphql
 - Адрес GraphQL в стиле примера преподавателя: http://localhost:5070/graphgl (тоже рабочий)
 - **Swagger (REST API)**: http://localhost:5070/swagger
+
+## Клиент Blazor WebAssembly (`TicketSales.Blazor`)
+
+Изолированное клиентское приложение **Blazor WebAssembly** (`net10.0`) в проекте `TicketSales.Blazor/`. Серверная часть (`GraphQL`) уже включает CORS-политику для любого источника, поэтому клиент работает отдельно на порту `5075` и обращается к GraphQL-серверу напрямую из браузера.
+
+### Запуск клиента (два терминала)
+Терминал 1 — GraphQL/MVC сервер:
+```bash
+dotnet run --project GraphQL/GraphQL.csproj --urls http://localhost:5070
+```
+
+Терминал 2 — Blazor WebAssembly клиент:
+```bash
+dotnet run --project TicketSales.Blazor/TicketSales.Blazor.csproj --urls http://localhost:5075
+```
+Или из Visual Studio: запустить `TicketSales.Blazor` совместно с `GraphQL` (профиль `http` у каждого проекта). Профиль `http` клиента уже настроен на `http://localhost:5075`.
+
+После запуска:
+- **Blazor клиент**: http://localhost:5075/
+- **GraphQL сервер**: http://localhost:5070/graphql (должен быть запущен!)
+
+Адрес GraphQL-сервера хранится в файле `TicketSales.Blazor/wwwroot/appsettings.json` (параметр `GraphQlUrl`), WebSocket-адрес для подписок вычисляется из него автоматически (`ws://…/graphql`).
+
+### Что реализовано в Blazor клиенте
+- **Все 10 сервисов задания** через типизированные GraphQL-запросы с переменными (`allTrains`, `trainPassengers`, `freeSeats`, `passengerMovementReport`, `soldTicketsCostByPeriod`, `soldTicketsCostByTrain`, `unsoldTicketsCostByTrain`, `passengerBySeat`, `carriagePassengers`, `freeSeatsByPriceRange`);
+- **Касса** (`/cashier`): выбор поезда, свободного вагона и места, выбор пассажира и продавца, покупка (`sellTicket`), возврат по `ticketId` (`refundTicket`), история операций сессии;
+- **Покупка прямо из таблиц** свободных мест (сервисы 3, 7, 10) через модальное окно и кнопки возврата в таблицах проданных билетов (сервисы 2, 5, 6, 9);
+- **Справочник пассажиров** (`/passengers`): просмотр (`allPassengers`), поиск и регистрация нового пассажира (`createPassenger`);
+- **Подписки GraphQL по WebSocket** (`graphql-transport-ws`, `ClientWebSocket` без сторонних библиотек): подписки `onTicketSold` и `onTicketRefunded`, автоматическое переподключение, всплывающие уведомления в правом нижнем углу и страница «Живые события» (`/live`) с тестовыми кнопками продажи/возврата. События приходят в реальном времени при продаже из любого интерфейса (Blazor, MVC, Swagger или GraphQL IDE);
+- **Инспектор GraphQL** на каждой странице сервисов: показывает фактически отправленный запрос, JSON-переменные и ответ сервера с кнопкой копирования.
+
+Архитектура клиента:
+- `Services/GraphQlClient.cs` — HTTP-клиент GraphQL (`PostAsJsonAsync`), разбор поля `errors` и инспектор последнего запроса;
+- `Services/TicketSalesService.cs` — все GraphQL-документы и кэш справочников для выпадающих списков;
+- `Services/TicketSubscriptionService.cs` — WebSocket-подписки `graphql-transport-ws` с переподключением;
+- `Pages/` — страницы 10 сервисов, кассы, пассажиров и живых событий; `Components/` — модальная покупка, карточка пассажира, кнопка возврата, инспектор запросов.
 
 ## База данных
 
@@ -222,4 +260,5 @@ subscription {
 - `GraphQL/Controllers/TicketsController.cs` — ASP.NET MVC-контроллер (страницы Razor всех 10 сервисов + формы покупки/возврата);
 - `GraphQL/Controllers/TicketSalesApiController.cs` — REST API-контроллер для Swagger;
 - `GraphQL/Views/` — Razor-представления;
+- `TicketSales.Blazor/` — отдельный клиент на **Blazor WebAssembly**, работающий с сервером по GraphQL (`Services/`, `Pages/`, `Components/`);
 - `scripts/verify_app.py` — скрипт автоматической проверки всех сервисов на запущенном приложении (Python 3, стандартная библиотека).

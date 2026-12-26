@@ -1,0 +1,18 @@
+<div class="panel mb-3">
+    <div class="panel-title">
+        <span>👤 @Passenger.FullName <span class="badge bg-light text-primary border ms-1">ID: @Passenger.Id</span></span>
+        <a class="btn btn-sm btn-outline-primary" href="/passenger-report?passengerId=@Passenger.Id">Справка о передвижениях</a>
+    </div>
+    <div class="row g-3 small">
+        <div class="col-md-3 col-6"><span class="text-muted d-block">Дата рождения</span><strong>@Passenger.DateOfBirth.ToString("dd.MM.yyyy")</strong></div>
+        <div class="col-md-3 col-6"><span class="text-muted d-block">Паспорт</span><strong>@Passenger.Passport</strong></div>
+        <div class="col-md-2 col-4"><span class="text-muted d-block">Пол</span><strong>@Passenger.Gender</strong></div>
+        <div class="col-md-4 col-8"><span class="text-muted d-block">Телефон</span><strong>@Passenger.Phone</strong></div>
+        <div class="col-md-4 col-12"><span class="text-muted d-block">Email</span><strong>@Passenger.Email</strong></div>
+        <div class="col-md-8 col-12"><span class="text-muted d-block">Адрес</span><strong>@Passenger.Address</strong></div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PassengerData Passenger { get; set; } = new();
+}

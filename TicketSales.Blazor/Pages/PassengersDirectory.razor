@@ -1,0 +1,121 @@
+@page "/passengers"
+@inject TicketSalesService Sales
+
+<PageTitle>Справочник пассажиров</PageTitle>
+
+<ServiceHeader Title="Справочник пассажиров"
+               Description="Список всех пассажиров (allPassengers) и регистрация нового пассажира (createPassenger)."
+               GraphQlField="allPassengers / createPassenger" />
+
+<div class="panel">
+    <div class="row g-3 align-items-center">
+        <div class="col-md-6">
+            <input class="form-control" placeholder="Поиск по ФИО, паспорту, телефону, email…" @bind="search" @bind:event="oninput" />
+        </div>
+        <div class="col-md-6 text-md-end">
+            <button class="btn btn-brand" @onclick="() => showCreate = !showCreate">@(showCreate ? "Скрыть форму" : "+ Добавить пассажира")</button>
+            <button class="btn btn-outline-primary" @onclick="LoadAsync">Обновить</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger">@error</div> }
+@if (!string.IsNullOrEmpty(success)) { <div class="alert alert-success">@success</div> }
+
+@if (showCreate)
+{
+    <div class="panel border-primary">
+        <div class="panel-title">Регистрация нового пассажира</div>
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label small mb-1">ФИО *</label><input class="form-control" placeholder="Иванов Иван Иванович" @bind="fFullName" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Дата рождения</label><input type="date" class="form-control" @bind="fDob" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Пол</label><select class="form-select" @bind="fGender"><option>Мужской</option><option>Женский</option></select></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Паспорт *</label><input class="form-control" placeholder="2199 123456" @bind="fPassport" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Телефон</label><input class="form-control" @bind="fPhone" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">Email</label><input class="form-control" @bind="fEmail" /></div>
+            <div class="col-12"><label class="form-label small mb-1">Адрес</label><input class="form-control" @bind="fAddress" /></div>
+            <div class="col-12"><button class="btn btn-accent" disabled="@saving" @onclick="CreateAsync">@(saving ? "Сохранение…" : "Зарегистрировать")</button></div>
+        </div>
+    </div>
+}
+
+@if (passengers is not null)
+{
+    <div class="panel">
+        <div class="small text-muted mb-2">Найдено пассажиров: @Filtered.Count из @passengers.Count</div>
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead><tr><th>ID</th><th>ФИО</th><th>Дата рождения</th><th>Паспорт</th><th>Пол</th><th>Телефон</th><th>Email</th><th>Адрес</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var p in Filtered)
+                    {
+                        <tr>
+                            <td>@p.Id</td>
+                            <td><a href="/passenger-report?passengerId=@p.Id" class="fw-semibold text-decoration-none">@p.FullName</a></td>
+                            <td>@p.DateOfBirth.ToString("dd.MM.yyyy")</td>
+                            <td>@p.Passport</td>
+                            <td>@p.Gender</td>
+                            <td style="white-space:nowrap">@p.Phone</td>
+                            <td>@p.Email</td>
+                            <td><small>@p.Address</small></td>
+                            <td><a class="btn btn-sm btn-outline-primary" href="/passenger-report?passengerId=@p.Id">Поездки</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<QueryInspector />
+
+@code {
+    private List<PassengerData>? passengers;
+    private string search = string.Empty;
+    private bool showCreate;
+    private bool saving;
+    private string? error;
+    private string? success;
+
+    private string fFullName = string.Empty;
+    private DateTime fDob = new(1990, 1, 15);
+    private string fGender = "Мужской";
+    private string fPassport = string.Empty;
+    private string fPhone = "+7 999 000-00-00";
+    private string fEmail = "new@example.com";
+    private string fAddress = "г. Калининград";
+
+    private List<PassengerData> Filtered => (passengers ?? new()).Where(p =>
+        string.IsNullOrWhiteSpace(search) ||
+        p.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        p.Passport.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        p.Phone.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        p.Email.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { passengers = await Sales.GetAllPassengersAsync(true); }
+        catch (GraphQlException ex) { error = ex.Message; }
+    }
+
+    private async Task CreateAsync()
+    {
+        saving = true;
+        error = null;
+        success = null;
+        try
+        {
+            var created = await Sales.CreatePassengerAsync(fFullName, fDob, fPassport, fGender, fPhone, fEmail, fAddress);
+            success = $"Пассажир «{created.FullName}» успешно создан (ID {created.Id}).";
+            fFullName = string.Empty;
+            fPassport = string.Empty;
+            showCreate = false;
+            await LoadAsync();
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+}

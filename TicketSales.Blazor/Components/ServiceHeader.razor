@@ -1,0 +1,28 @@
+<div class="panel">
+    <div class="d-flex align-items-start gap-3 flex-wrap">
+        @if (Number.HasValue)
+        {
+            <span class="service-badge">@(Number.Value.ToString("D2"))</span>
+        }
+        <div class="flex-grow-1">
+            <h1 class="h4 mb-1 text-primary fw-bold">@Title</h1>
+            @if (!string.IsNullOrWhiteSpace(Description))
+            {
+                <p class="service-subtitle mb-2">@Description</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(GraphQlField))
+            {
+                <span class="gql-chip">GraphQL: @GraphQlField</span>
+            }
+        </div>
+        @Actions
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? Number { get; set; }
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? GraphQlField { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

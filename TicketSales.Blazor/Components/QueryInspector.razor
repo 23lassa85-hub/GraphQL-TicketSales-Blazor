@@ -1,0 +1,64 @@
+@inject GraphQlClient Gql
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="panel">
+    <div class="panel-title mb-2" style="cursor:pointer" @onclick="() => expanded = !expanded">
+        <span>@(expanded ? "▾" : "▸") Инспектор GraphQL — последний обмен с сервером</span>
+        <span class="small fw-normal text-muted">
+            @if (Gql.LastExecutedAt.HasValue)
+            {
+                <span class="@(Gql.LastSucceeded ? "text-success" : "text-danger")">@(Gql.LastSucceeded ? "● успешно" : "● ошибка")</span>
+                <span class="ms-2">@Gql.LastOperationName · @Gql.LastExecutedAt.Value.ToString("HH:mm:ss")</span>
+            }
+        </span>
+    </div>
+    @if (expanded)
+    {
+        <div class="btn-group btn-group-sm mb-2" role="group">
+            <button type="button" class="btn @(tab == "query" ? "btn-primary" : "btn-outline-primary")" @onclick='() => tab = "query"'>Запрос</button>
+            <button type="button" class="btn @(tab == "vars" ? "btn-primary" : "btn-outline-primary")" @onclick='() => tab = "vars"'>Переменные</button>
+            <button type="button" class="btn @(tab == "response" ? "btn-primary" : "btn-outline-primary")" @onclick='() => tab = "response"'>Ответ JSON</button>
+            <button type="button" class="btn btn-outline-secondary ms-2" @onclick="CopyCurrentAsync">@(copied ? "Скопировано ✓" : "Копировать")</button>
+        </div>
+        <pre class="inspector-pre">@CurrentText</pre>
+    }
+</div>
+
+@code {
+    private bool expanded;
+    private string tab = "query";
+    private bool copied;
+
+    private string CurrentText => tab switch
+    {
+        "vars" => Gql.LastVariables,
+        "response" => Gql.LastResponse,
+        _ => Gql.LastQuery
+    };
+
+    protected override void OnInitialized() => Gql.InspectorChanged += OnChanged;
+
+    private void OnChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CopyCurrentAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("appCopy", CurrentText);
+            copied = true;
+            StateHasChanged();
+            await Task.Delay(1500);
+            copied = false;
+        }
+        catch
+        {
+            // Буфер обмена недоступен (например, незащищённое соединение).
+        }
+    }
+
+    public void Dispose() => Gql.InspectorChanged -= OnChanged;
+}

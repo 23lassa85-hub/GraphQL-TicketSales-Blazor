@@ -1,0 +1,141 @@
+@page "/train-passengers"
+@inject TicketSalesService Sales
+
+<PageTitle>2. Пассажиры заданного поезда</PageTitle>
+
+<ServiceHeader Number="2" Title="Все пассажиры заданного поезда с персональными данными"
+               Description="Выберите поезд — загрузятся все пассажиры с ФИО, паспортом, контактами и списком их билетов." GraphQlField="trainPassengers(trainId)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-8">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-4">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Показать пассажиров</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success">@success</div>
+}
+
+@if (report is not null && !loading)
+{
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+        <span class="badge bg-primary fs-6">Пассажиров с билетами: @report.Count</span>
+        <div class="input-group input-group-sm ms-auto" style="max-width:300px">
+            <span class="input-group-text">Фильтр</span>
+            <input class="form-control" placeholder="ФИО или паспорт…" @bind="search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (Filtered.Count == 0)
+    {
+        <div class="panel text-center text-muted">По заданным условиям пассажиры не найдены.</div>
+    }
+
+    @foreach (var item in Filtered)
+    {
+        <div class="panel">
+            <div class="panel-title">
+                <span>@item.PersonalData.FullName <span class="badge bg-light text-primary border">ID @item.PersonalData.Id</span> <span class="text-muted fw-normal small">· билетов: @item.TicketsCount</span></span>
+                <a class="btn btn-sm btn-outline-primary" href="/passenger-report?passengerId=@item.PersonalData.Id">Справка о передвижениях</a>
+            </div>
+            <div class="row g-2 small text-muted mb-3">
+                <div class="col-md-3 col-6">Рождение: <strong class="text-dark">@item.PersonalData.DateOfBirth.ToString("dd.MM.yyyy")</strong></div>
+                <div class="col-md-3 col-6">Паспорт: <strong class="text-dark">@item.PersonalData.Passport</strong></div>
+                <div class="col-md-2 col-4">Пол: <strong class="text-dark">@item.PersonalData.Gender</strong></div>
+                <div class="col-md-4 col-8">Тел.: <strong class="text-dark">@item.PersonalData.Phone</strong></div>
+                <div class="col-md-4 col-6">Email: <strong class="text-dark">@item.PersonalData.Email</strong></div>
+                <div class="col-md-8 col-6">Адрес: <strong class="text-dark">@item.PersonalData.Address</strong></div>
+            </div>
+            @if (item.Tickets.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Билет №</th><th>Поезд</th><th>Вагон / место</th><th>Цена</th><th>Дата продажи (UTC)</th><th>Продавец</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var t in item.Tickets)
+                            {
+                                <tr>
+                                    <td>@t.TicketId</td>
+                                    <td>№ @t.TrainNumber @t.TrainName</td>
+                                    <td>ваг. @t.CarriageNumber, место @t.SeatNumber</td>
+                                    <td>@GraphQlClient.FormatPrice(t.Price)</td>
+                                    <td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                                    <td>@(t.SellerFullName ?? "—")</td>
+                                    <td><RefundButton TicketId="t.TicketId" OnRefunded="OnRefunded" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Загрузка пассажиров…</div>
+}
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+
+    private int trainId = 1;
+    private List<PassengerWithTickets>? report;
+    private bool loading;
+    private string? error;
+    private string? success;
+    private string search = string.Empty;
+    private bool initialized;
+
+    private List<PassengerWithTickets> Filtered => (report ?? new()).Where(x =>
+        string.IsNullOrWhiteSpace(search) ||
+        x.PersonalData.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        x.PersonalData.Passport.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        initialized = true;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id)
+    {
+        trainId = id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!initialized) return;
+        loading = true;
+        error = null;
+        success = null;
+        try
+        {
+            var res = await Sales.GetTrainPassengersAsync(trainId);
+            report = res.TrainPassengers;
+        }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+
+    private async Task OnRefunded(TicketOperationResult result)
+    {
+        success = result.Message;
+        await LoadAsync();
+    }
+}

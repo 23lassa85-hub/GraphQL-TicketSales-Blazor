@@ -1,0 +1,125 @@
+@page "/train-unsold-cost"
+@inject TicketSalesService Sales
+
+<PageTitle>7. Стоимость непроданных билетов на поезд</PageTitle>
+
+<ServiceHeader Number="7" Title="Стоимость всех непроданных билетов на заданный поезд"
+               Description="Сумма и перечень свободных билетов по выбранному поезду. Место можно сразу продать." GraphQlField="unsoldTicketsCostByTrain(trainId)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-9">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Рассчитать</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger">@error</div> }
+@if (!string.IsNullOrEmpty(success)) { <div class="alert alert-success">@success</div> }
+
+@if (report is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Поезд</div>
+                <div class="metric-value" style="font-size:1.2rem">№ @report.TrainNumber @report.TrainName</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card green">
+                <div class="metric-label">Непродано билетов (@report.TicketStatus)</div>
+                <div class="metric-value">@report.TicketsCount</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card accent">
+                <div class="metric-label">Общая стоимость свободных билетов</div>
+                <div class="metric-value">@report.TotalCost.ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead><tr><th>Билет</th><th>Вагон</th><th>Тип вагона</th><th>Место</th><th>Цена</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var t in report.Tickets)
+                    {
+                        <tr>
+                            <td>@t.TicketId</td>
+                            <td>@t.CarriageNumber</td>
+                            <td><span class="badge bg-secondary-subtle text-dark">@t.CarriageType</span></td>
+                            <td><strong>@t.SeatNumber</strong></td>
+                            <td class="fw-semibold">@GraphQlClient.FormatPrice(t.Price)</td>
+                            <td class="text-end"><button class="btn btn-sm btn-accent" @onclick="() => OpenBuy(t)">Купить</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Расчёт…</div>
+}
+
+<BuyTicketModal Visible="buyModalVisible"
+                TrainId="trainId"
+                CarriageNumber="selectedCarriage"
+                SeatNumber="selectedSeat"
+                OnClose="() => buyModalVisible = false"
+                OnSold="OnTicketSold" />
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+
+    private int trainId = 1;
+    private TrainCostReport? report;
+    private bool loading;
+    private string? error;
+    private string? success;
+
+    private bool buyModalVisible;
+    private int selectedCarriage;
+    private int selectedSeat;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id) { trainId = id; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { report = (await Sales.GetUnsoldTicketsCostByTrainAsync(trainId)).Report; }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+
+    private void OpenBuy(TicketCostItem t)
+    {
+        selectedCarriage = t.CarriageNumber;
+        selectedSeat = t.SeatNumber;
+        buyModalVisible = true;
+    }
+
+    private async Task OnTicketSold(TicketOperationResult result)
+    {
+        buyModalVisible = false;
+        success = $"{result.Message} (билет № {result.TicketId})";
+        await LoadAsync();
+    }
+}

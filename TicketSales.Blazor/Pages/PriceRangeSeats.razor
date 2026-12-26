@@ -1,0 +1,158 @@
+@page "/price-range-seats"
+@inject TicketSalesService Sales
+
+<PageTitle>10. Свободные места в интервале цен</PageTitle>
+
+<ServiceHeader Number="10" Title="Свободные места в поезде в заданном интервале цен"
+               Description="Выберите поезд и задайте минимальную и максимальную цену билета (границы включительно)." GraphQlField="freeSeatsByPriceRange(trainId, minPrice, maxPrice)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Мин. цена, ₽</label>
+            <input type="number" step="100" class="form-control" @bind="minPrice" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Макс. цена, ₽</label>
+            <input type="number" step="100" class="form-control" @bind="maxPrice" />
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
+            <button class="btn btn-brand btn-sm" @onclick="LoadAsync" disabled="@loading">Подобрать места</button>
+            <span class="text-muted small ms-2">Быстрый выбор:</span>
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(0, 3000)">До 3 000 ₽</button>
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(3000, 5000)">3 000 – 5 000 ₽</button>
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(5000, 6500)">5 000 – 6 500 ₽</button>
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => SetRange(6500, 100000)">От 6 500 ₽</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger">@error</div> }
+@if (!string.IsNullOrEmpty(success)) { <div class="alert alert-success">@success</div> }
+
+@if (seats is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="metric-card green">
+                <div class="metric-label">Найдено свободных мест</div>
+                <div class="metric-value">@seats.Count</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Средняя цена</div>
+                <div class="metric-value">@(seats.Count > 0 ? (seats.Average(s => s.Price)).ToString("N0") : "0") ₽</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card accent">
+                <div class="metric-label">Общая сумма мест</div>
+                <div class="metric-value">@seats.Sum(s => s.Price).ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        @if (seats.Count == 0)
+        {
+            <p class="text-muted mb-0">В заданном интервале цен свободных мест нет. Попробуйте расширить диапазон.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>ID билета</th><th>Вагон</th><th>Тип вагона</th><th>Место</th><th>Цена</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in seats)
+                        {
+                            <tr>
+                                <td>@s.TicketId</td>
+                                <td>№ @s.CarriageNumber</td>
+                                <td><span class="badge bg-secondary-subtle text-dark">@s.CarriageType</span></td>
+                                <td><strong>@s.SeatNumber</strong></td>
+                                <td class="fw-semibold">@GraphQlClient.FormatPrice(s.Price)</td>
+                                <td class="text-end"><button class="btn btn-sm btn-accent" @onclick="() => OpenBuy(s)">Купить</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Подбор мест…</div>
+}
+
+<BuyTicketModal Visible="buyModalVisible"
+                TrainId="trainId"
+                CarriageNumber="selectedCarriage"
+                SeatNumber="selectedSeat"
+                OnClose="() => buyModalVisible = false"
+                OnSold="OnTicketSold" />
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+
+    private int trainId = 1;
+    private decimal minPrice = 5000;
+    private decimal maxPrice = 6500;
+    private List<FreeSeat>? seats;
+    private bool loading;
+    private string? error;
+    private string? success;
+
+    private bool buyModalVisible;
+    private int selectedCarriage;
+    private int selectedSeat;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id) { trainId = id; await LoadAsync(); }
+
+    private async Task SetRange(decimal min, decimal max)
+    {
+        minPrice = min;
+        maxPrice = max;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var res = await Sales.GetFreeSeatsByPriceRangeAsync(trainId, minPrice, maxPrice);
+            seats = res.FreeSeatsByPriceRange;
+        }
+        catch (GraphQlException ex) { error = ex.Message; seats = null; }
+        finally { loading = false; }
+    }
+
+    private void OpenBuy(FreeSeat seat)
+    {
+        selectedCarriage = seat.CarriageNumber;
+        selectedSeat = seat.SeatNumber;
+        buyModalVisible = true;
+    }
+
+    private async Task OnTicketSold(TicketOperationResult result)
+    {
+        buyModalVisible = false;
+        success = $"{result.Message} (билет № {result.TicketId})";
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,124 @@
+@page "/seat-passenger"
+@inject TicketSalesService Sales
+
+<PageTitle>8. Справка о пассажире по месту</PageTitle>
+
+<ServiceHeader Number="8" Title="Справка о пассажире, купившем билет на заданное место"
+               Description="Укажите поезд, номер вагона и номер места. Если место свободно, сервер сообщит об этом — такой билет можно тут же купить."
+               GraphQlField="passengerBySeat(trainId, carriageNumber, seatNumber)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="id => trainId = id" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">Вагон №</label>
+            <input type="number" class="form-control" @bind="carriageNumber" min="1" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold">Место №</label>
+            <input type="number" class="form-control" @bind="seatNumber" min="1" />
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Найти</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-warning">
+        <div class="fw-semibold mb-2">Пассажир не найден</div>
+        <div>@error</div>
+        @if (error.Contains("свободно", StringComparison.OrdinalIgnoreCase))
+        {
+            <button class="btn btn-sm btn-accent mt-3" @onclick="() => buyModalVisible = true">Купить билет на это место</button>
+        }
+    </div>
+}
+
+@if (report is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="metric-label">Поезд</div>
+                <div class="metric-value" style="font-size:1.2rem">№ @report.TrainNumber</div>
+                <small class="text-muted">@report.TrainName</small>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="metric-label">Вагон / место</div>
+                <div class="metric-value">@report.CarriageNumber / @report.SeatNumber</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card accent">
+                <div class="metric-label">Цена билета</div>
+                <div class="metric-value">@report.Price.ToString("N0") ₽</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card green">
+                <div class="metric-label">Продан (UTC) · продавец</div>
+                <div class="fw-bold mt-1">@(report.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</div>
+                <small class="text-muted">@report.SellerFullName</small>
+            </div>
+        </div>
+    </div>
+
+    <PassengerInfoCard Passenger="report.Passenger" />
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Поиск пассажира…</div>
+}
+
+<BuyTicketModal Visible="buyModalVisible"
+                TrainId="trainId"
+                CarriageNumber="carriageNumber"
+                SeatNumber="seatNumber"
+                OnClose="() => buyModalVisible = false"
+                OnSold="OnTicketSold" />
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "carriageNumber")] public int? QueryCarriageNumber { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "seatNumber")] public int? QuerySeatNumber { get; set; }
+
+    private int trainId = 1;
+    private int carriageNumber = 1;
+    private int seatNumber = 1;
+    private SeatPassengerReport? report;
+    private bool loading;
+    private string? error;
+    private bool buyModalVisible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        if (QueryCarriageNumber.HasValue) carriageNumber = QueryCarriageNumber.Value;
+        if (QuerySeatNumber.HasValue) seatNumber = QuerySeatNumber.Value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { report = (await Sales.GetPassengerBySeatAsync(trainId, carriageNumber, seatNumber)).PassengerBySeat; }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+
+    private async Task OnTicketSold(TicketOperationResult result)
+    {
+        buyModalVisible = false;
+        await LoadAsync();
+    }
+}

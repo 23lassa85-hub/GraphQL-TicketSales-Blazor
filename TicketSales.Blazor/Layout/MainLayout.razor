@@ -1,0 +1,136 @@
+@inherits LayoutComponentBase
+@inject TicketSubscriptionService Subscriptions
+@implements IDisposable
+
+<div class="app-shell @(sidebarOpen ? "sidebar-open" : "")">
+    <aside class="sidebar">
+        <a class="brand" href="" @onclick="CloseSidebar">
+            <span class="brand-mark">🚆</span>
+            <span>
+                <strong>ИС «Продажа билетов»</strong>
+                <small>Blazor WebAssembly · GraphQL</small>
+            </span>
+        </a>
+
+        <div class="nav-section-title">Работа с системой</div>
+        <ul class="side-nav">
+            <li><NavLink href="" Match="NavLinkMatch.All" @onclick="CloseSidebar"><span class="nav-num">🏠</span> Главная</NavLink></li>
+            <li><NavLink href="cashier" @onclick="CloseSidebar"><span class="nav-num">💳</span> Касса (продажа / возврат)</NavLink></li>
+            <li><NavLink href="passengers" @onclick="CloseSidebar"><span class="nav-num">👤</span> Справочник пассажиров</NavLink></li>
+            <li>
+                <NavLink href="live" @onclick="CloseSidebar">
+                    <span class="nav-num">⚡</span> Живые события
+                    @if (Subscriptions.Events.Count > 0)
+                    {
+                        <span class="badge bg-danger ms-auto">@Subscriptions.Events.Count</span>
+                    }
+                </NavLink>
+            </li>
+        </ul>
+
+        <div class="nav-section-title">10 сервисов задания</div>
+        <ul class="side-nav">
+            <li><NavLink href="trains" @onclick="CloseSidebar"><span class="nav-num">1</span> Список всех поездов</NavLink></li>
+            <li><NavLink href="train-passengers" @onclick="CloseSidebar"><span class="nav-num">2</span> Пассажиры поезда</NavLink></li>
+            <li><NavLink href="free-seats" @onclick="CloseSidebar"><span class="nav-num">3</span> Свободные места поезда</NavLink></li>
+            <li><NavLink href="passenger-report" @onclick="CloseSidebar"><span class="nav-num">4</span> Справка о передвижениях</NavLink></li>
+            <li><NavLink href="period-sales" @onclick="CloseSidebar"><span class="nav-num">5</span> Выручка за период</NavLink></li>
+            <li><NavLink href="train-sold-cost" @onclick="CloseSidebar"><span class="nav-num">6</span> Продано на поезд (₽)</NavLink></li>
+            <li><NavLink href="train-unsold-cost" @onclick="CloseSidebar"><span class="nav-num">7</span> Не продано на поезд (₽)</NavLink></li>
+            <li><NavLink href="seat-passenger" @onclick="CloseSidebar"><span class="nav-num">8</span> Пассажир по месту</NavLink></li>
+            <li><NavLink href="carriage-passengers" @onclick="CloseSidebar"><span class="nav-num">9</span> Пассажиры вагона</NavLink></li>
+            <li><NavLink href="price-range-seats" @onclick="CloseSidebar"><span class="nav-num">10</span> Места в интервале цен</NavLink></li>
+        </ul>
+
+        <div class="sidebar-footer">
+            <div class="mb-2">
+                <span class="status-dot @(Subscriptions.IsConnected ? "online" : "")"></span>
+                @(Subscriptions.IsConnected ? "WebSocket подписки активны" : "Подписки: нет соединения")
+            </div>
+            <div class="d-flex flex-column gap-1">
+                <a href="http://localhost:5070/graphql" target="_blank">GraphQL IDE ↗</a>
+                <a href="http://localhost:5070/swagger" target="_blank">Swagger REST API ↗</a>
+                <a href="http://localhost:5070/" target="_blank">ASP.NET MVC версия ↗</a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <div class="topbar">
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-outline-secondary btn-sm d-lg-none" @onclick="() => sidebarOpen = !sidebarOpen" aria-label="Меню">☰</button>
+                <strong class="text-primary">Клиент Blazor WebAssembly → GraphQL API</strong>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <a class="btn btn-sm btn-outline-primary" href="http://localhost:5070/graphql" target="_blank">GraphQL IDE</a>
+                <a class="btn btn-sm btn-accent" href="cashier">Продать билет</a>
+            </div>
+        </div>
+
+        <main class="content">
+            @Body
+        </main>
+
+        <footer class="footer">
+            ИС «Продажа билетов» · Blazor WebAssembly клиент · все данные загружаются и изменяются через GraphQL (http://localhost:5070/graphql)
+        </footer>
+    </div>
+</div>
+
+<div class="toast-stack">
+    @foreach (var toast in toasts)
+    {
+        var t = toast;
+        <div class="live-toast @(t.IsSale ? "" : "refund")" @onclick="() => RemoveToast(t)">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong class="small @(t.IsSale ? "text-success" : "text-warning")">@t.KindLabel · Live GraphQL</strong>
+                <span class="text-muted" style="font-size:.72rem">@t.ReceivedAt.ToString("HH:mm:ss")</span>
+            </div>
+            <div class="small mt-1">@t.Data.Message</div>
+            @if (!string.IsNullOrWhiteSpace(t.Data.PassengerFullName))
+            {
+                <div class="small text-muted">@t.Data.PassengerFullName</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool sidebarOpen;
+    private readonly List<TicketEventItem> toasts = new();
+
+    protected override void OnInitialized()
+    {
+        Subscriptions.EnsureStarted();
+        Subscriptions.Changed += OnSubscriptionsChanged;
+        Subscriptions.EventReceived += OnEventReceived;
+    }
+
+    private void CloseSidebar() => sidebarOpen = false;
+
+    private void OnSubscriptionsChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnEventReceived(TicketEventItem item)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            toasts.Insert(0, item);
+            if (toasts.Count > 3) toasts.RemoveAt(toasts.Count - 1);
+            StateHasChanged();
+
+            await Task.Delay(TimeSpan.FromSeconds(6));
+            if (toasts.Remove(item)) StateHasChanged();
+        });
+    }
+
+    private void RemoveToast(TicketEventItem item) => toasts.Remove(item);
+
+    public void Dispose()
+    {
+        Subscriptions.Changed -= OnSubscriptionsChanged;
+        Subscriptions.EventReceived -= OnEventReceived;
+    }
+}

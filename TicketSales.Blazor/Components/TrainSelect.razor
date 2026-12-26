@@ -1,0 +1,48 @@
+@inject TicketSalesService Sales
+
+<select class="form-select" value="@TrainId" @onchange="OnChange" disabled="@(trains is null)">
+    @if (trains is null)
+    {
+        <option value="@TrainId">Загрузка списка поездов…</option>
+    }
+    else
+    {
+        @foreach (var t in trains)
+        {
+            <option value="@t.Id">№ @t.Number — @t.Name (свободно: @t.FreeSeats)</option>
+        }
+    }
+</select>
+
+@code {
+    [Parameter] public int TrainId { get; set; }
+    [Parameter] public EventCallback<int> TrainIdChanged { get; set; }
+
+    private List<TrainInfo>? trains;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            trains = await Sales.GetAllTrainsAsync();
+            if (trains.Count > 0 && trains.All(t => t.Id != TrainId))
+            {
+                TrainId = trains[0].Id;
+                await TrainIdChanged.InvokeAsync(TrainId);
+            }
+        }
+        catch
+        {
+            // Ошибку загрузки покажет основной запрос страницы.
+        }
+    }
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+        {
+            TrainId = id;
+            await TrainIdChanged.InvokeAsync(id);
+        }
+    }
+}

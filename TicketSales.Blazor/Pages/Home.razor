@@ -1,0 +1,156 @@
+@page "/"
+@implements IDisposable
+@inject TicketSalesService Sales
+@inject TicketSubscriptionService Subscriptions
+
+<PageTitle>Главная — ИС Продажа билетов (Blazor + GraphQL)</PageTitle>
+
+<div class="hero-card">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-8">
+            <span class="badge bg-primary mb-2">Blazor WebAssembly · GraphQL · HotChocolate</span>
+            <h1 class="mb-2">Информационная система «Продажа билетов»</h1>
+            <p class="text-muted mb-3">
+                Клиентское приложение на Blazor WebAssembly. Все 10 сервисов, продажа и возврат билетов, ведение пассажиров и живые уведомления выполняются через GraphQL-запросы, мутации и подписки.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-brand" href="cashier">Открыть кассу</a>
+                <a class="btn btn-outline-primary" href="trains">Перейти к 10 сервисам</a>
+                <a class="btn btn-outline-secondary" href="live">Лента событий ⚡</a>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="bg-white rounded-4 border p-3 small">
+                <div class="fw-bold mb-2 text-primary">Статус подключения</div>
+                <div class="mb-1">GraphQL Endpoint: <code style="color:#b42318">http://localhost:5070/graphql</code></div>
+                <div>
+                    <span class="status-dot @(Subscriptions.IsConnected ? "online" : "")"></span>
+                    @Subscriptions.StatusText
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="metric-card">
+            <div class="metric-label">Поездов в расписании</div>
+            <div class="metric-value">@(trains?.Count.ToString() ?? "…")</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="metric-card green">
+            <div class="metric-label">Свободных мест</div>
+            <div class="metric-value">@(trains?.Sum(t => t.FreeSeats).ToString() ?? "…")</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="metric-card">
+            <div class="metric-label">Пассажиров в справочнике</div>
+            <div class="metric-value">@(passengers?.Count.ToString() ?? "…")</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="metric-card accent">
+            <div class="metric-label">Событий подписки (сессия)</div>
+            <div class="metric-value">@Subscriptions.Events.Count</div>
+        </div>
+    </div>
+</div>
+
+<h2 class="h5 text-primary fw-bold mb-3">10 сервисов информационной системы</h2>
+<div class="row g-3 mb-4">
+    @foreach (var s in services)
+    {
+        <div class="col-md-6 col-xl-4">
+            <a class="service-card" href="@s.Url">
+                <div>
+                    <span class="service-number mb-2">@s.Number</span>
+                    <div class="fw-bold text-primary">@s.Title</div>
+                    <div class="small text-muted mt-1">@s.Description</div>
+                </div>
+                <div class="mt-2"><span class="gql-chip">@s.Gql</span></div>
+            </a>
+        </div>
+    }
+</div>
+
+<div class="panel">
+    <div class="panel-title">
+        <span>⚡ Последние события GraphQL-подписок (onTicketSold / onTicketRefunded)</span>
+        <a class="btn btn-sm btn-outline-primary" href="live">Открыть полную ленту</a>
+    </div>
+    @if (Subscriptions.Events.Count == 0)
+    {
+        <p class="text-muted small mb-0">
+            Пока событий нет. Продайте или верните билет через «Кассу» (или из другого окна браузера) — событие появится мгновенно по WebSocket без перезагрузки страницы.
+        </p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead><tr><th>Время</th><th>Событие</th><th>Поезд</th><th>Вагон / место</th><th>Пассажир</th><th>Сообщение</th></tr></thead>
+                <tbody>
+                    @foreach (var e in Subscriptions.Events.Take(5))
+                    {
+                        <tr>
+                            <td>@e.ReceivedAt.ToString("HH:mm:ss")</td>
+                            <td><span class="badge @(e.IsSale ? "bg-success" : "bg-warning text-dark")">@e.KindLabel</span></td>
+                            <td>№ @e.Data.TrainNumber</td>
+                            <td>вагон @e.Data.CarriageNumber, место @e.Data.SeatNumber</td>
+                            <td>@(e.Data.PassengerFullName ?? "—")</td>
+                            <td class="text-muted">@e.Data.Message</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<TrainInfo>? trains;
+    private List<PassengerData>? passengers;
+    private string? error;
+
+    private record ServiceCardInfo(int Number, string Title, string Description, string Url, string Gql);
+
+    private readonly List<ServiceCardInfo> services = new()
+    {
+        new(1, "Список всех поездов", "Расписание, маршруты, занятость мест по каждому поезду", "trains", "allTrains"),
+        new(2, "Пассажиры заданного поезда", "Все пассажиры поезда с персональными данными и билетами", "train-passengers", "trainPassengers(trainId)"),
+        new(3, "Свободные места поезда", "Список непроданных мест с типом вагона и ценой, быстрая покупка", "free-seats", "freeSeats(trainId)"),
+        new(4, "Справка о передвижениях пассажира", "Все поездки пассажира, маршруты, даты, сумма расходов", "passenger-report", "passengerMovementReport(passengerId)"),
+        new(5, "Выручка за период времени", "Стоимость проданных билетов за период и разбивка по продавцам", "period-sales", "soldTicketsCostByPeriod(from, to)"),
+        new(6, "Стоимость проданных на поезд", "Выручка по конкретному поезду и список проданных билетов", "train-sold-cost", "soldTicketsCostByTrain(trainId)"),
+        new(7, "Стоимость непроданных на поезд", "Сумма свободных билетов поезда и список свободных мест", "train-unsold-cost", "unsoldTicketsCostByTrain(trainId)"),
+        new(8, "Пассажир по заданному месту", "Кто купил билет на конкретный поезд, вагон и место", "seat-passenger", "passengerBySeat(...)"),
+        new(9, "Пассажиры заданного вагона", "Все пассажиры вагона с полными персональными данными", "carriage-passengers", "carriagePassengers(trainId, carriageNumber)"),
+        new(10, "Свободные места в интервале цен", "Подбор свободных мест поезда по минимальной и максимальной цене", "price-range-seats", "freeSeatsByPriceRange(...)"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Subscriptions.Changed += OnSubsChanged;
+        try
+        {
+            trains = await Sales.GetAllTrainsAsync(true);
+            passengers = await Sales.GetAllPassengersAsync(true);
+        }
+        catch (GraphQlException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void OnSubsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Subscriptions.Changed -= OnSubsChanged;
+}

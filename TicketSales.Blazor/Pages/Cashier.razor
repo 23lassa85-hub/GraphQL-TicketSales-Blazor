@@ -1,0 +1,351 @@
+@page "/cashier"
+@inject TicketSalesService Sales
+
+<PageTitle>Касса — продажа и возврат билетов</PageTitle>
+
+<ServiceHeader Title="Касса продажи и возврата билетов"
+               Description="Продажа выбранного свободного места конкретному пассажиру через продавца (мутация sellTicket) и возврат по номеру билета (refundTicket)."
+               GraphQlField="sellTicket / refundTicket / createPassenger" />
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="panel">
+            <div class="panel-title">🎫 Продажа билета</div>
+
+            @if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger py-2">@error</div> }
+
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold">1. Поезд</label>
+                    <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">2. Свободный вагон</label>
+                    @if (freeSeats is null)
+                    {
+                        <select class="form-select" disabled><option>Загрузка свободных мест…</option></select>
+                    }
+                    else if (Carriages.Count == 0)
+                    {
+                        <select class="form-select" disabled><option>Свободных мест нет</option></select>
+                    }
+                    else
+                    {
+                        <select class="form-select" value="@carriageNumber" @onchange="OnCarriageChanged">
+                            @foreach (var c in Carriages)
+                            {
+                                <option value="@c.Carriage">Вагон № @c.Carriage (@c.Type) — свободно @c.Count</option>
+                            }
+                        </select>
+                    }
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">3. Свободное место</label>
+                    @if (freeSeats is not null && SeatsInCarriage.Count > 0)
+                    {
+                        <select class="form-select" value="@seatNumber" @onchange="OnSeatChanged">
+                            @foreach (var s in SeatsInCarriage)
+                            {
+                                <option value="@s.SeatNumber">Место № @s.SeatNumber — @s.Price.ToString("N0") ₽</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input type="text" class="form-control" value="— нет свободных мест —" disabled />
+                    }
+                </div>
+
+                @if (SelectedFreeSeat is not null)
+                {
+                    <div class="col-12">
+                        <div class="metric-card green py-2 d-flex justify-content-between align-items-center">
+                            <span>Выбрано: <strong>вагон № @carriageNumber, место № @seatNumber</strong> (билет ID @SelectedFreeSeat.TicketId)</span>
+                            <strong class="fs-5">@SelectedFreeSeat.Price.ToString("N0") ₽</strong>
+                        </div>
+                    </div>
+                }
+
+                <div class="col-12">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-semibold mb-0">4. Пассажир</label>
+                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => showNewPassenger = !showNewPassenger">
+                            @(showNewPassenger ? "Скрыть форму" : "+ Новый пассажир")
+                        </button>
+                    </div>
+                    @if (passengers is not null)
+                    {
+                        <select class="form-select" value="@passengerId" @onchange="OnPassengerChanged">
+                            @foreach (var p in passengers)
+                            {
+                                <option value="@p.Id">ID @p.Id — @p.FullName (@p.Passport)</option>
+                            }
+                        </select>
+                    }
+                </div>
+
+                @if (showNewPassenger)
+                {
+                    <div class="col-12">
+                        <div class="border rounded-3 p-3 bg-light">
+                            <div class="fw-semibold small mb-2">Новый пассажир (мутация createPassenger)</div>
+                            <div class="row g-2">
+                                <div class="col-12"><input class="form-control form-control-sm" placeholder="ФИО *" @bind="npFullName" /></div>
+                                <div class="col-6"><input type="date" class="form-control form-control-sm" @bind="npDob" title="Дата рождения" /></div>
+                                <div class="col-6"><input class="form-control form-control-sm" placeholder="Паспорт * (напр. 2199 123456)" @bind="npPassport" /></div>
+                                <div class="col-6">
+                                    <select class="form-select form-select-sm" @bind="npGender">
+                                        <option value="Мужской">Мужской</option>
+                                        <option value="Женский">Женский</option>
+                                    </select>
+                                </div>
+                                <div class="col-6"><input class="form-control form-control-sm" placeholder="Телефон" @bind="npPhone" /></div>
+                                <div class="col-6"><input class="form-control form-control-sm" placeholder="Email" @bind="npEmail" /></div>
+                                <div class="col-6"><input class="form-control form-control-sm" placeholder="Адрес" @bind="npAddress" /></div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-brand mt-2" disabled="@creatingPassenger" @onclick="CreatePassengerAsync">
+                                @(creatingPassenger ? "Создание…" : "Создать пассажира")
+                            </button>
+                            @if (!string.IsNullOrEmpty(passengerCreateInfo))
+                            {
+                                <div class="small text-success mt-2">@passengerCreateInfo</div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="col-12">
+                    <label class="form-label fw-semibold">5. Продавец билетов</label>
+                    @if (sellers is not null)
+                    {
+                        <select class="form-select" value="@sellerId" @onchange="e => sellerId = int.Parse(e.Value!.ToString()!)">
+                            @foreach (var s in sellers)
+                            {
+                                <option value="@s.Id">@s.FullName — @s.Position (таб. № @s.PersonnelNumber)</option>
+                            }
+                        </select>
+                    }
+                </div>
+
+                <div class="col-12">
+                    <button class="btn btn-accent btn-lg w-100" disabled="@(busy || SelectedFreeSeat is null || passengerId == 0 || sellerId == 0)" @onclick="SellAsync">
+                        @if (busy)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Продать билет
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="panel">
+            <div class="panel-title">↩️ Возврат билета по номеру</div>
+            <div class="input-group mb-3">
+                <span class="input-group-text">№ билета</span>
+                <input type="number" class="form-control" @bind="refundTicketId" placeholder="Например, 1" />
+                <button class="btn btn-outline-danger" disabled="@refundBusy" @onclick="RefundByIdAsync">Вернуть</button>
+            </div>
+            <small class="text-muted">Контрольный занятый билет в демо-данных: поезд 1, вагон 1, место 1 (билет № 1).</small>
+        </div>
+
+        @if (lastSale is not null)
+        {
+            <div class="panel border-success">
+                <div class="panel-title text-success">✅ Последняя продажа</div>
+                <div class="mb-2">@lastSale.Message</div>
+                <div class="small">
+                    Билет <strong>№ @lastSale.TicketId</strong> · поезд № @lastSale.TrainNumber<br />
+                    Вагон <strong>@lastSale.CarriageNumber</strong>, место <strong>@lastSale.SeatNumber</strong> · цена <strong>@lastSale.Price.ToString("N0") ₽</strong><br />
+                    Пассажир: <strong>@lastSale.PassengerFullName</strong><br />
+                    Продавец: @lastSale.SellerFullName
+                </div>
+                <button class="btn btn-sm btn-outline-danger mt-3" @onclick="() => RefundSpecificAsync(lastSale.TicketId)">Оформить возврат этого билета</button>
+            </div>
+        }
+
+        <div class="panel">
+            <div class="panel-title">История операций кассы (сессия)</div>
+            @if (history.Count == 0)
+            {
+                <p class="text-muted small mb-0">Операций в текущей сессии ещё не было. Также смотрите раздел «Живые события».</p>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var h in history.Take(12))
+                    {
+                        <li class="list-group-item px-0 py-2 small d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="badge @(h.Item1 ? "bg-success" : "bg-warning text-dark")">@(h.Item1 ? "Продажа" : "Возврат")</span>
+                                <strong class="ms-1">Билет № @h.Item2.TicketId</strong>
+                                <div class="text-muted mt-1">@h.Item2.Message</div>
+                            </div>
+                            <span class="text-muted small">@h.Item3.ToString("HH:mm:ss")</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "carriage")] public int? QueryCarriage { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "seat")] public int? QuerySeat { get; set; }
+
+    private int trainId = 1;
+    private int carriageNumber = 1;
+    private int seatNumber = 2;
+    private List<FreeSeat>? freeSeats;
+    private List<PassengerData>? passengers;
+    private List<SellerInfo>? sellers;
+
+    private int passengerId;
+    private int sellerId = 1;
+    private bool busy;
+    private bool refundBusy;
+    private string? error;
+    private int refundTicketId = 1;
+
+    private TicketOperationResult? lastSale;
+    private readonly List<(bool, TicketOperationResult, DateTime)> history = new();
+
+    private bool showNewPassenger;
+    private bool creatingPassenger;
+    private string npFullName = string.Empty;
+    private DateTime npDob = new(1995, 5, 20);
+    private string npPassport = string.Empty;
+    private string npGender = "Мужской";
+    private string npPhone = "+7 999 123-45-67";
+    private string npEmail = "passenger@example.com";
+    private string npAddress = "г. Калининград";
+    private string? passengerCreateInfo;
+
+    private List<(int Carriage, string Type, int Count)> Carriages =>
+        (freeSeats ?? new())
+            .GroupBy(s => new { s.CarriageNumber, s.CarriageType })
+            .Select(g => (Carriage: g.Key.CarriageNumber, Type: g.Key.CarriageType, Count: g.Count()))
+            .OrderBy(x => x.Carriage)
+            .ToList();
+
+    private List<FreeSeat> SeatsInCarriage =>
+        (freeSeats ?? new()).Where(s => s.CarriageNumber == carriageNumber).OrderBy(s => s.SeatNumber).ToList();
+
+    private FreeSeat? SelectedFreeSeat => SeatsInCarriage.FirstOrDefault(s => s.SeatNumber == seatNumber);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        if (QueryCarriage.HasValue) carriageNumber = QueryCarriage.Value;
+        if (QuerySeat.HasValue) seatNumber = QuerySeat.Value;
+
+        try
+        {
+            passengers = await Sales.GetAllPassengersAsync(true);
+            sellers = await Sales.GetAllSellersAsync(true);
+            if (passengers.Count > 0) passengerId = passengers[0].Id;
+            if (sellers.Count > 0) sellerId = sellers[0].Id;
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+
+        await LoadFreeSeatsAsync();
+    }
+
+    private async Task OnTrainChanged(int id)
+    {
+        trainId = id;
+        await LoadFreeSeatsAsync();
+    }
+
+    private void OnCarriageChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var c))
+        {
+            carriageNumber = c;
+            seatNumber = SeatsInCarriage.FirstOrDefault()?.SeatNumber ?? 0;
+        }
+    }
+
+    private void OnSeatChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var s)) seatNumber = s;
+    }
+
+    private void OnPassengerChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var p)) passengerId = p;
+    }
+
+    private async Task LoadFreeSeatsAsync()
+    {
+        try
+        {
+            freeSeats = await Sales.GetFreeSeatsAsync(trainId);
+            var carriages = Carriages;
+            if (carriages.Count > 0)
+            {
+                if (carriages.All(c => c.Carriage != carriageNumber)) carriageNumber = carriages[0].Carriage;
+                var seats = SeatsInCarriage;
+                if (seats.Count > 0 && seats.All(s => s.SeatNumber != seatNumber)) seatNumber = seats[0].SeatNumber;
+            }
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+    }
+
+    private async Task CreatePassengerAsync()
+    {
+        creatingPassenger = true;
+        error = null;
+        passengerCreateInfo = null;
+        try
+        {
+            var created = await Sales.CreatePassengerAsync(npFullName, npDob, npPassport, npGender, npPhone, npEmail, npAddress);
+            passengers = await Sales.GetAllPassengersAsync(true);
+            passengerId = created.Id;
+            passengerCreateInfo = $"Пассажир «{created.FullName}» создан (ID {created.Id}) и выбран.";
+            npFullName = string.Empty;
+            npPassport = string.Empty;
+            showNewPassenger = false;
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { creatingPassenger = false; }
+    }
+
+    private async Task SellAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Sales.SellTicketAsync(trainId, carriageNumber, seatNumber, passengerId, sellerId);
+            lastSale = result;
+            history.Insert(0, (true, result, DateTime.Now));
+            refundTicketId = result.TicketId;
+            await LoadFreeSeatsAsync();
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task RefundByIdAsync() => await RefundSpecificAsync(refundTicketId);
+
+    private async Task RefundSpecificAsync(int ticketId)
+    {
+        refundBusy = true;
+        error = null;
+        try
+        {
+            var result = await Sales.RefundTicketAsync(ticketId);
+            history.Insert(0, (false, result, DateTime.Now));
+            await LoadFreeSeatsAsync();
+        }
+        catch (GraphQlException ex) { error = ex.Message; }
+        finally { refundBusy = false; }
+    }
+}

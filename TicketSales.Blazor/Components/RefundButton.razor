@@ -1,0 +1,44 @@
+@inject TicketSalesService Sales
+
+<div class="d-inline-flex flex-column align-items-start">
+    <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy" title="Оформить возврат билета №@TicketId" @onclick="DoRefundAsync">
+        @if (busy)
+        {
+            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+        }
+        Возврат
+    </button>
+    @if (!string.IsNullOrEmpty(localError))
+    {
+        <small class="text-danger mt-1 d-block" style="max-width:260px">@localError</small>
+    }
+</div>
+
+@code {
+    [Parameter] public int TicketId { get; set; }
+    [Parameter] public EventCallback<TicketOperationResult> OnRefunded { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
+
+    private bool busy;
+    private string? localError;
+
+    private async Task DoRefundAsync()
+    {
+        busy = true;
+        localError = null;
+        try
+        {
+            var result = await Sales.RefundTicketAsync(TicketId);
+            await OnRefunded.InvokeAsync(result);
+        }
+        catch (GraphQlException ex)
+        {
+            localError = ex.Message;
+            await OnError.InvokeAsync(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

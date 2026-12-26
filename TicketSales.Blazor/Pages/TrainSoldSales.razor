@@ -1,0 +1,106 @@
+@page "/train-sold-cost"
+@inject TicketSalesService Sales
+
+<PageTitle>6. Стоимость проданных билетов на поезд</PageTitle>
+
+<ServiceHeader Number="6" Title="Стоимость всех проданных билетов на заданный поезд"
+               Description="Выберите поезд — будет рассчитана выручка по проданным билетам и выведен список этих билетов." GraphQlField="soldTicketsCostByTrain(trainId)" />
+
+<div class="panel">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-9">
+            <label class="form-label fw-semibold">Поезд</label>
+            <TrainSelect TrainId="trainId" TrainIdChanged="OnTrainChanged" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-brand w-100" @onclick="LoadAsync" disabled="@loading">Рассчитать</button>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger">@error</div> }
+@if (!string.IsNullOrEmpty(success)) { <div class="alert alert-success">@success</div> }
+
+@if (report is not null && !loading)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Поезд</div>
+                <div class="metric-value" style="font-size:1.2rem">№ @report.TrainNumber @report.TrainName</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-label">Продано билетов (@report.TicketStatus)</div>
+                <div class="metric-value">@report.TicketsCount</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card accent">
+                <div class="metric-label">Общая стоимость</div>
+                <div class="metric-value">@report.TotalCost.ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead><tr><th>Билет</th><th>Вагон</th><th>Тип</th><th>Место</th><th>Пассажир</th><th>Продавец</th><th>Продан (UTC)</th><th>Цена</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var t in report.Tickets)
+                    {
+                        <tr>
+                            <td>@t.TicketId</td>
+                            <td>@t.CarriageNumber</td>
+                            <td>@t.CarriageType</td>
+                            <td><strong>@t.SeatNumber</strong></td>
+                            <td>@(t.PassengerFullName ?? "—")</td>
+                            <td>@(t.SellerFullName ?? "—")</td>
+                            <td>@(t.SoldAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                            <td class="fw-semibold">@GraphQlClient.FormatPrice(t.Price)</td>
+                            <td><RefundButton TicketId="t.TicketId" OnRefunded="OnRefunded" OnError="OnRefundError" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (loading)
+{
+    <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Расчёт…</div>
+}
+
+<QueryInspector />
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "trainId")] public int? QueryTrainId { get; set; }
+
+    private int trainId = 1;
+    private TrainCostReport? report;
+    private bool loading;
+    private string? error;
+    private string? success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryTrainId.HasValue) trainId = QueryTrainId.Value;
+        await LoadAsync();
+    }
+
+    private async Task OnTrainChanged(int id) { trainId = id; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try { report = (await Sales.GetSoldTicketsCostByTrainAsync(trainId)).Report; }
+        catch (GraphQlException ex) { error = ex.Message; report = null; }
+        finally { loading = false; }
+    }
+
+    private async Task OnRefunded(TicketOperationResult result) { success = result.Message; await LoadAsync(); }
+    private void OnRefundError(string msg) => error = msg;
+}
